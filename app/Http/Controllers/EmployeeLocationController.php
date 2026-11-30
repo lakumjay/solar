@@ -69,6 +69,18 @@ class EmployeeLocationController extends Controller
             'status_label' => 'nullable|string|max:50',
         ]);
 
+        // Reject low-accuracy GPS fixes so a bad reading never overwrites a good location.
+        // Phone GPS is typically 5-50m; cell/wifi fallback can be hundreds of meters off.
+        $accuracy = $validated['accuracy'] ?? null;
+        if ($accuracy !== null && (float) $accuracy > 150) {
+            return response()->json([
+                'message' => 'Ping ignored: GPS accuracy too low.',
+                'accepted' => false,
+                'reason' => 'low_accuracy',
+                'recorded_at' => now()->toIso8601String(),
+            ]);
+        }
+
         $this->ensureTableExists();
 
         $user = $request->user();
@@ -277,7 +289,9 @@ class EmployeeLocationController extends Controller
             if ($recordedAt) {
                 $carbonDate = $recordedAt instanceof Carbon ? $recordedAt : Carbon::parse($recordedAt);
                 $elapsedMinutes = abs((int) round($now->diffInMinutes($carbonDate)));
-                $isLive = $elapsedMinutes <= 30;
+                // Pings arrive every 15-30s while the app is active. Silence beyond
+                // 5 minutes means the phone is locked or the app is closed: not live.
+                $isLive = $elapsedMinutes <= 5;
                 $lastSeenHuman = $carbonDate->diffForHumans();
             }
 
@@ -286,15 +300,17 @@ class EmployeeLocationController extends Controller
             $movementIcon = '⚪';
             $movementLabel = 'ઑફલાઇન';
 
-            if ($speed !== null && $speed >= 12) {
+            // Movement is only meaningful for a fresh ping. A stale location must
+            // never show as moving or stationary just because the employee clocked in.
+            if ($isLive && $speed !== null && $speed >= 12) {
                 $movement = 'bike';
                 $movementIcon = '🏍️';
                 $movementLabel = 'બાઇક પર ગતિમાં (~' . round($speed) . ' km/h)';
-            } elseif ($speed !== null && $speed >= 2) {
+            } elseif ($isLive && $speed !== null && $speed >= 2) {
                 $movement = 'walking';
                 $movementIcon = '🚶‍♂️';
                 $movementLabel = 'પગપાળા ચાલે છે (~' . round($speed) . ' km/h)';
-            } elseif ($isLive || ($todayAttendance && !$todayAttendance->clock_out_at && $lat)) {
+            } elseif ($isLive) {
                 $movement = 'stationary';
                 $movementIcon = '🧍‍♂️';
                 $movementLabel = 'સાઇટ પર સ્થિર (0 km/h)';
