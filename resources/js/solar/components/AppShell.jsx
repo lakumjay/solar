@@ -204,6 +204,11 @@ export default function AppShell({user, page, setPage, companies, companyId, set
         let lastLng = null;
 
         const sendPing = (latitude, longitude, accuracy = null, speed = null, heading = null, force = false) => {
+            // Skip low-accuracy fixes so a bad GPS reading never overwrites a good location
+            if (accuracy !== null && accuracy > 150) {
+                return;
+            }
+
             const now = Date.now();
             // Throttle pings to at most once per 15s unless forced or moved > 25 meters
             if (!force && (now - lastPingTime < 15000)) {
