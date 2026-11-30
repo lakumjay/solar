@@ -225,8 +225,8 @@ class SolarBillingController extends Controller
      */
     public function billMonths(): JsonResponse
     {
-        $months = SolarBill::where('status', '!=', 'void')
-            ->select('month')
+        // Include ALL bills (even void) so the month filter has options
+        $months = SolarBill::select('month')
             ->distinct()
             ->get()
             ->pluck('month')
