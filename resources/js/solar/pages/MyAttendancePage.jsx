@@ -186,6 +186,14 @@ export default function MyAttendancePage({companyId}) {
 
     const clockOut = async event => {
         event.preventDefault();
+        if (!clockOutForm.work_done.trim()) {
+            alert(currentLang === 'en' ? 'Please describe what work was done today.' : 'આજે શું કામ કર્યું હતું તે વિગત લખવી જરૂરી છે.');
+            return;
+        }
+        if (!clockOutForm.learned.trim()) {
+            alert(currentLang === 'en' ? 'Please write what was learned today.' : 'આજે નવું શું શીખવા મળ્યું તે લખવું જરૂરી છે.');
+            return;
+        }
         const confirmMsg = currentLang === 'en'
             ? 'Are you sure you want to submit your final Time Out and complete your day? Once submitted, attendance is locked for today.'
             : 'શું તમે ખરેખર આજનો દિવસ પૂર્ણ (Final Time Out) કરવા માંગો છો? એકવાર Time Out કર્યા પછી આજે ફરી Time In કરી શકાશે નહીં.';
@@ -211,6 +219,10 @@ export default function MyAttendancePage({companyId}) {
         event.preventDefault();
         if (!prevClockOutForm.work_done.trim()) {
             alert(currentLang === 'en' ? 'Please describe what work was done yesterday.' : 'ગઈકાલે શું કામ કર્યું હતું તે વિગત લખવી જરૂરી છે.');
+            return;
+        }
+        if (!prevClockOutForm.learned.trim()) {
+            alert(currentLang === 'en' ? 'Please write what was learned yesterday.' : 'ગઈકાલે નવું શું શીખવા મળ્યું તે લખવું જરૂરી છે.');
             return;
         }
         setBusy(true);
@@ -583,7 +595,7 @@ export default function MyAttendancePage({companyId}) {
                         <div style={{display: 'flex', justifyContent: 'flex-end', marginTop: '4px'}}>
                             <button
                                 type="submit"
-                                disabled={busy || !prevClockOutForm.work_done.trim()}
+                                disabled={busy || !prevClockOutForm.work_done.trim() || !prevClockOutForm.learned.trim()}
                                 style={{
                                     background: '#d97706',
                                     color: '#ffffff',
@@ -898,7 +910,7 @@ export default function MyAttendancePage({companyId}) {
                         <span style={{fontSize: '12px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px'}}>
                             📍 {currentLang === 'en' ? 'GPS location is verified at Time Out (no selfie required).' : 'Final Time Out વખતે માત્ર GPS લોકેશન લેવાશે (ફોટો જરૂરી નથી).'}
                         </span>
-                        <button className="primary" disabled={busy || Boolean(activeBreak) || !isTimeOutUnlocked} title="Confirm Time Out" style={{padding: '10px 20px', fontSize: '14px'}}>
+                        <button className="primary" disabled={busy || Boolean(activeBreak) || !isTimeOutUnlocked || !clockOutForm.work_done.trim() || !clockOutForm.learned.trim()} title="Confirm Time Out" style={{padding: '10px 20px', fontSize: '14px'}}>
                             <MapPin size={16}/> Final Time Out
                         </button>
                     </div>
