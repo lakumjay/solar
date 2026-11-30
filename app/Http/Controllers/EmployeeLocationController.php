@@ -319,6 +319,9 @@ class EmployeeLocationController extends Controller
                 $movement = 'offline';
                 $movementIcon = '⚪';
                 $movementLabel = 'ઑફલાઇન';
+                // Never leak the last ping's speed for an offline employee:
+                // a morning bike speed must not show as current hours later.
+                $speed = null;
             }
 
             return [
