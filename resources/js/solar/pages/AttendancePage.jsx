@@ -103,7 +103,8 @@ export default function AttendancePage({canCorrect, canRecord}) {
                 const row = rows.find(r => String(r.employee_id) === String(emp.id) || String(r.employee?.id) === String(emp.id));
                 const lat = row && row.clock_in_latitude && Number(row.clock_in_latitude) !== 0 ? Number(row.clock_in_latitude) : null;
                 const lng = row && row.clock_in_longitude && Number(row.clock_in_longitude) !== 0 ? Number(row.clock_in_longitude) : null;
-                const isLive = Boolean(row && !row.clock_out_at && lat);
+                // Time In sync is a past punch location, not a live ping: never mark it Live
+                const isLive = false;
                 return {
                     employee_id: emp.id,
                     name: emp.name || emp.user?.name || 'Employee',
