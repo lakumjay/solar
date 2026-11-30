@@ -589,7 +589,7 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                         <b style={{color: emp.movement === 'bike' ? '#b45309' : emp.movement === 'walking' ? '#0369a1' : '#1e293b'}}>
                                             {emp.movement_label || (emp.movement === 'bike' ? (currentLang === 'en' ? 'Moving on bike' : 'બાઇક પર ગતિમાં') : emp.movement === 'walking' ? (currentLang === 'en' ? 'Walking' : 'પગપાળા ચાલે છે') : (currentLang === 'en' ? 'Stationary (On site)' : 'સ્થિર છે (સાઇટ પર)'))}
                                         </b>
-                                        {emp.speed ? (
+                                        {emp.is_live && emp.speed ? (
                                             <small style={{display: 'block', color: '#64748b', fontSize: '10px'}}>
                                                 {currentLang === 'en' ? 'Speed: ' : 'ઝડપ: '}{Math.round(emp.speed)} km/h
                                             </small>
@@ -597,7 +597,7 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                     </div>
                                 </div>
                                 <div style={{display: 'flex', alignItems: 'center', gap: '6px'}}>
-                                    {emp.speed ? (
+                                    {emp.is_live && emp.speed ? (
                                         <span style={{fontWeight: 800, fontSize: '10.5px', color: '#0f766e', background: '#ccfbf1', padding: '3px 8px', borderRadius: '6px'}}>
                                             ⚡ {Math.round(emp.speed)} km/h
                                         </span>
