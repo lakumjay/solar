@@ -16,6 +16,17 @@ const localDateTime = (value, date, fallback = '18:00') => {
 };
 const displayTime = value => value ? new Date(value).toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit', hour12: true}) : 'Missing';
 
+// Actual Time Out submit moment, shown only when the employee submitted on a
+// later day than the attendance date (forgot Time Out, submitted next day).
+const lateSubmitLabel = row => {
+    if (!row?.clock_out_submitted_at || !row?.attendance_date) return null;
+    const submitted = new Date(row.clock_out_submitted_at);
+    if (Number.isNaN(submitted.getTime())) return null;
+    const subDate = submitted.toLocaleDateString('en-CA');
+    if (subDate <= String(row.attendance_date).slice(0, 10)) return null;
+    return `${submitted.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})}, ${displayTime(row.clock_out_submitted_at)}`;
+};
+
 export default function AttendancePage({canCorrect, canRecord}) {
     const [currentLang, setCurrentLang] = useState(getLanguage());
 
@@ -1627,6 +1638,7 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                                 <b className="att-metric-val">
                                                     {row.clock_out_at ? displayTime(row.clock_out_at) : (isActiveShift ? (currentLang === 'en' ? '🟢 On site' : '🟢 હાજર') : '—')}
                                                 </b>
+                                                {lateSubmitLabel(row) && <small className="att-late-badge" style={{display: 'block'}}>⏰ {currentLang === 'en' ? 'Late submit' : 'મોડું સબમિટ'}: {lateSubmitLabel(row)}</small>}
                                             </div>
                                             <div className="att-card-metric">
                                                 <span className="att-metric-lbl">{currentLang === 'en' ? 'Work' : 'કામ'}</span>
@@ -1741,7 +1753,7 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                                 <td>{row.selfie_url ? <button type="button" className="photo-preview-button" onClick={() => setSelfiePreview({url: resolveMediaUrl(row.selfie_url), employee: empName, date: row.attendance_date, title: currentLang === 'en' ? 'Time In Selfie' : 'આવવાનો સમય સેલ્ફી'})} title="Time In Selfie"><img className="selfie-thumb" src={resolveMediaUrl(row.selfie_url)} alt={`${empName} Time In selfie`}/></button> : <small>Not provided — manager entry</small>}</td>
                                                 <td><span className="break-selfies">{breaks.filter(item => item.return_selfie_url).map((item, index) => <button key={item.id} type="button" className="photo-preview-button" onClick={() => setSelfiePreview({url: resolveMediaUrl(item.return_selfie_url), employee: empName, date: row.attendance_date, title: `${currentLang === 'en' ? 'Break Return' : 'બ્રેક રિટર્ન'} ${index + 1}`})} title={`Break ${index + 1} Selfie`}><img className="selfie-thumb" src={resolveMediaUrl(item.return_selfie_url)} alt={`Break return ${index + 1}`}/></button>)}{!breaks.some(item => item.return_selfie_url) && '—'}</span></td>
                                                 <td>{displayTime(row.clock_in_at)}{row.is_late && <small className="danger-text">Late</small>}</td>
-                                                <td>{row.clock_out_at ? displayTime(row.clock_out_at) : (isToday ? <span className="status on" style={{fontSize: '11px', padding: '2px 7px'}}>{currentLang === 'en' ? '🟢 Active Shift' : '🟢 ચાલુ શિફ્ટ'}</span> : <span className="status warning" style={{fontSize: '11px', padding: '2px 7px'}}>{currentLang === 'en' ? '⚠️ Missing Time Out' : '⚠️ Time Out બાકી'}</span>)}</td>
+                                                <td>{row.clock_out_at ? <>{displayTime(row.clock_out_at)}{lateSubmitLabel(row) && <small className="danger-text" style={{display: 'block'}}>⏰ {currentLang === 'en' ? 'Late submit' : 'મોડું સબમિટ'}: {lateSubmitLabel(row)}</small>}</> : (isToday ? <span className="status on" style={{fontSize: '11px', padding: '2px 7px'}}>{currentLang === 'en' ? '🟢 Active Shift' : '🟢 ચાલુ શિફ્ટ'}</span> : <span className="status warning" style={{fontSize: '11px', padding: '2px 7px'}}>{currentLang === 'en' ? '⚠️ Missing Time Out' : '⚠️ Time Out બાકી'}</span>)}</td>
                                                 <td>{(() => {
                                                     if (row.clock_out_at) {
                                                         return (row.work_minutes / 60).toFixed(2);
