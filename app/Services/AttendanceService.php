@@ -10,13 +10,38 @@ use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class AttendanceService
 {
     public function __construct(private readonly ActivityLogger $activity) {}
+
+    private static bool $submittedAtColumnChecked = false;
+
+    /**
+     * Ensure the clock_out_submitted_at column exists (same runtime-heal
+     * pattern as EmployeeLocationController) so deploys work even when
+     * migrations have not run yet.
+     */
+    private function ensureSubmittedAtColumn(): void
+    {
+        if (self::$submittedAtColumnChecked) {
+            return;
+        }
+        self::$submittedAtColumnChecked = true;
+        try {
+            if (! Schema::hasColumn('attendance_records', 'clock_out_submitted_at')) {
+                Schema::table('attendance_records', function (Blueprint $table) {
+                    $table->dateTime('clock_out_submitted_at')->nullable()->after('clock_out_at');
+                });
+            }
+        } catch (\Throwable $e) {
+        }
+    }
 
     public function employeeFor(User $user): Employee
     {
@@ -106,6 +131,7 @@ class AttendanceService
     public function clockOut(Employee $employee, array $data): AttendanceRecord
     {
         $this->requireSelfClocking($employee);
+        $this->ensureSubmittedAtColumn();
 
         $record = null;
         if (! empty($data['record_id'])) {
@@ -171,6 +197,10 @@ class AttendanceService
 
         $record->fill([
             'clock_out_at' => $clockOutTime,
+            // Actual submit moment. For a forgotten Time Out submitted the next
+            // day this differs from clock_out_at (shift end), so admin can see
+            // exactly when the employee really submitted.
+            'clock_out_submitted_at' => $now,
             'clock_out_latitude' => $data['latitude'] ?? null,
             'clock_out_longitude' => $data['longitude'] ?? null,
             'clock_out_accuracy' => $data['accuracy'] ?? null,
