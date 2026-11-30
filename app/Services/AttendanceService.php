@@ -66,7 +66,12 @@ class AttendanceService
         $geofenceAlert = null;
         try {
             $company = $employee->user?->company ?: \App\Models\Company::where('active', true)->whereNotNull('latitude')->first();
-            if ($company && !empty($company->latitude) && !empty($company->longitude) && !empty($data['latitude']) && !empty($data['longitude'])) {
+            // Skip the geofence check when the company still carries the untouched
+            // Rajkot default coordinates; distance from a placeholder is meaningless.
+            $isDefaultPlantLocation = $company
+                && abs((float) $company->latitude - 22.3039) < 0.00001
+                && abs((float) $company->longitude - 70.8022) < 0.00001;
+            if (!$isDefaultPlantLocation && $company && !empty($company->latitude) && !empty($company->longitude) && !empty($data['latitude']) && !empty($data['longitude'])) {
                 $earthRadius = 6371000;
                 $latFrom = deg2rad((float)$company->latitude);
                 $lonFrom = deg2rad((float)$company->longitude);
