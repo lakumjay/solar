@@ -159,36 +159,69 @@ export default function SalaryPage() {
                                         </div>
 
                                         <div className="salary-emp-base-row">
-                                            <span>Base Rate: <b>{row.configured ? rupees(row.monthly_salary) : 'Not configured'}</b></span>
+                                            {row.salary_mode === 'daily' ? (
+                                                <span>Daily Rate: <b>Full {rupees(row.full_day_rate)} · Half {rupees(row.half_day_rate)}</b></span>
+                                            ) : (
+                                                <span>Base Rate: <b>{row.configured ? rupees(row.monthly_salary) : 'Not configured'}</b></span>
+                                            )}
                                             {row.configured && <small>Effective {row.rate.effective_month}</small>}
                                         </div>
 
-                                        <div className="salary-emp-chips-grid">
-                                            <div className="salary-chip">
-                                                <small>Work Days / Units</small>
-                                                <b>{number(row.eligible_units)} / {number(row.scheduled_units)}</b>
+                                        {row.salary_mode === 'daily' ? (
+                                            <div className="salary-emp-chips-grid">
+                                                <div className="salary-chip">
+                                                    <small>Full Days</small>
+                                                    <b>{number(row.full_days_count)}</b>
+                                                </div>
+                                                <div className="salary-chip">
+                                                    <small>Half Days</small>
+                                                    <b>{number(row.half_days_count)}</b>
+                                                </div>
+                                                <div className="salary-chip">
+                                                    <small>Attendance</small>
+                                                    <b>P {number(row.attendance.present)} · A {number(row.attendance.absent)}</b>
+                                                </div>
+                                                <div className="salary-chip">
+                                                    <small>Earned (Days × Rate)</small>
+                                                    <b>{rupees(row.prorated_gross)}</b>
+                                                </div>
+                                                <div className="salary-chip danger">
+                                                    <small>Deductions</small>
+                                                    <b>− {rupees(row.deductions)}</b>
+                                                </div>
+                                                <div className="salary-chip positive">
+                                                    <small>Extra Work (+)</small>
+                                                    <b>+ {rupees(row.additions)}</b>
+                                                </div>
                                             </div>
-                                            <div className="salary-chip">
-                                                <small>Attendance</small>
-                                                <b>P {number(row.attendance.present)} · A {number(row.attendance.absent)}</b>
+                                        ) : (
+                                            <div className="salary-emp-chips-grid">
+                                                <div className="salary-chip">
+                                                    <small>Work Days / Units</small>
+                                                    <b>{number(row.eligible_units)} / {number(row.scheduled_units)}</b>
+                                                </div>
+                                                <div className="salary-chip">
+                                                    <small>Attendance</small>
+                                                    <b>P {number(row.attendance.present)} · A {number(row.attendance.absent)}</b>
+                                                </div>
+                                                <div className="salary-chip">
+                                                    <small>Leave ({row.attendance.approved_leave} app)</small>
+                                                    <b>{number(row.leave_units)} units</b>
+                                                </div>
+                                                <div className="salary-chip">
+                                                    <small>Prorated Gross</small>
+                                                    <b>{rupees(row.prorated_gross)}</b>
+                                                </div>
+                                                <div className="salary-chip danger">
+                                                    <small>Attendance / Leave Cut</small>
+                                                    <b>− {rupees(row.total_attendance_deduction ?? row.leave_deduction)}</b>
+                                                </div>
+                                                <div className="salary-chip positive">
+                                                    <small>Extra Work (+)</small>
+                                                    <b>+ {rupees(row.additions)}</b>
+                                                </div>
                                             </div>
-                                            <div className="salary-chip">
-                                                <small>Leave ({row.attendance.approved_leave} app)</small>
-                                                <b>{number(row.leave_units)} units</b>
-                                            </div>
-                                            <div className="salary-chip">
-                                                <small>Prorated Gross</small>
-                                                <b>{rupees(row.prorated_gross)}</b>
-                                            </div>
-                                            <div className="salary-chip danger">
-                                                <small>Attendance / Leave Cut</small>
-                                                <b>− {rupees(row.total_attendance_deduction ?? row.leave_deduction)}</b>
-                                            </div>
-                                            <div className="salary-chip positive">
-                                                <small>Extra Work (+)</small>
-                                                <b>+ {rupees(row.additions)}</b>
-                                            </div>
-                                        </div>
+                                        )}
 
                                         <div className="salary-emp-card-actions">
                                             <button
@@ -205,7 +238,10 @@ export default function SalaryPage() {
                                                 onClick={() => setRateForm({
                                                     employee: row.employee,
                                                     effective_month: month,
-                                                    monthly_salary: row.configured ? row.monthly_salary : ''
+                                                    salary_mode: row.salary_mode || 'monthly',
+                                                    monthly_salary: row.configured && row.salary_mode !== 'daily' ? row.monthly_salary : '',
+                                                    full_day_rate: row.configured && row.salary_mode === 'daily' ? row.full_day_rate : '',
+                                                    half_day_rate: row.configured && row.salary_mode === 'daily' ? row.half_day_rate : ''
                                                 })}
                                             >
                                                 <PencilLine size={13}/>
@@ -262,10 +298,17 @@ export default function SalaryPage() {
                                                 </td>
                                                 <td>
                                                     {row.configured ? (
-                                                        <>
-                                                            <b>{rupees(row.monthly_salary)}</b>
-                                                            <small>From {row.rate.effective_month}</small>
-                                                        </>
+                                                        row.salary_mode === 'daily' ? (
+                                                            <>
+                                                                <b>{rupees(row.full_day_rate)}/day</b>
+                                                                <small>Half {rupees(row.half_day_rate)} · From {row.rate.effective_month}</small>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <b>{rupees(row.monthly_salary)}</b>
+                                                                <small>From {row.rate.effective_month}</small>
+                                                            </>
+                                                        )
                                                     ) : (
                                                         <i className="status warning">Not configured</i>
                                                     )}
@@ -296,7 +339,10 @@ export default function SalaryPage() {
                                                         <button className="link" onClick={() => setRateForm({
                                                             employee: row.employee,
                                                             effective_month: month,
-                                                            monthly_salary: row.configured ? row.monthly_salary : ''
+                                                            salary_mode: row.salary_mode || 'monthly',
+                                                            monthly_salary: row.configured && row.salary_mode !== 'daily' ? row.monthly_salary : '',
+                                                            full_day_rate: row.configured && row.salary_mode === 'daily' ? row.full_day_rate : '',
+                                                            half_day_rate: row.configured && row.salary_mode === 'daily' ? row.half_day_rate : ''
                                                         })}>
                                                             <PencilLine size={14}/> Salary
                                                         </button>
@@ -373,16 +419,29 @@ function SalaryDetails({row, onClose, onCorrect, onWaiveBreak}) {
                 <div>
                     <h2>{row.employee.name} · Calculation details</h2>
                     <p style={{fontSize: '12.5px', lineHeight: '1.4'}}>
-                        Base Prorated (₹{number(row.prorated_gross)}) + Extra (+₹{number(row.additions)}) − Attendance & Leave Cut (−₹{number(row.total_attendance_deduction ?? row.leave_deduction)})
-                        {row.attendance?.urgent_out_deduction > 0 ? ` − Urgent Out (−₹${number(row.attendance.urgent_out_deduction)})` : ''} = Final (₹{number(row.final_payable)})
+                        {row.salary_mode === 'daily'
+                            ? `Full Days (${number(row.full_days_count)} × ₹${number(row.full_day_rate)}) + Half Days (${number(row.half_days_count)} × ₹${number(row.half_day_rate)}) = Earned (₹${number(row.prorated_gross)}) + Extra (+₹${number(row.additions)}) − Deductions (−₹${number(row.deductions)}) = Final (₹${number(row.final_payable)})`
+                            : `Base Prorated (₹${number(row.prorated_gross)}) + Extra (+₹${number(row.additions)}) − Attendance & Leave Cut (−₹${number(row.total_attendance_deduction ?? row.leave_deduction)})${row.attendance?.urgent_out_deduction > 0 ? ` − Urgent Out (−₹${number(row.attendance.urgent_out_deduction)})` : ''} = Final (₹${number(row.final_payable)})`}
                     </p>
                 </div>
                 <button className="icon-button ghost" onClick={onClose}><X/></button>
             </div>
 
             <div className="salary-breakdown">
-                <span><small>Monthly base salary</small><b>{rupees(row.monthly_salary)}</b></span>
-                <span><small>Daily rate</small><b>{rupees(row.daily_rate)}</b></span>
+                {row.salary_mode === 'daily' ? (
+                    <>
+                        <span><small>Full day rate</small><b>{rupees(row.full_day_rate)}</b></span>
+                        <span><small>Half day rate</small><b>{rupees(row.half_day_rate)}</b></span>
+                        <span><small>Full days attended</small><b>{number(row.full_days_count)}</b></span>
+                        <span><small>Half days attended</small><b>{number(row.half_days_count)}</b></span>
+                        <span><small>Earned (Days × Rate)</small><b>{rupees(row.prorated_gross)}</b></span>
+                    </>
+                ) : (
+                    <>
+                        <span><small>Monthly base salary</small><b>{rupees(row.monthly_salary)}</b></span>
+                        <span><small>Daily rate</small><b>{rupees(row.daily_rate)}</b></span>
+                    </>
+                )}
                 <span><small>Extra work / Additions</small><b style={{color: '#059669'}}>+ {rupees(row.additions)}</b></span>
                 {row.absent_deduction > 0 && (
                     <span><small>Absent કપાત ({number(row.absent_days)} દિવસ)</small><b style={{color: '#dc2626'}}>− {rupees(row.absent_deduction)}</b></span>
@@ -659,13 +718,19 @@ function RateForm({form, setForm, onClose, onSaved}) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
 
+    const mode = form.salary_mode || 'monthly';
+    const isDaily = mode === 'daily';
+
     const save = async event => {
         event.preventDefault();
         setBusy(true);
         setError('');
         try {
-            await api(`employees/${form.employee.id}/salary-rates`, {method: 'POST', body: JSON.stringify(form)});
-            await onSaved('Monthly salary rate saved successfully.');
+            const payload = isDaily
+                ? {effective_month: form.effective_month, salary_mode: 'daily', full_day_rate: form.full_day_rate, half_day_rate: form.half_day_rate}
+                : {effective_month: form.effective_month, salary_mode: 'monthly', monthly_salary: form.monthly_salary};
+            await api(`employees/${form.employee.id}/salary-rates`, {method: 'POST', body: JSON.stringify(payload)});
+            await onSaved(isDaily ? 'Daily fixed salary rate saved successfully.' : 'Monthly salary rate saved successfully.');
         } catch (failure) {
             setError(failure.message);
         } finally {
@@ -674,6 +739,9 @@ function RateForm({form, setForm, onClose, onSaved}) {
     };
 
     const parsedSalary = parseFloat(form.monthly_salary) || 0;
+    const parsedFullRate = parseFloat(form.full_day_rate) || 0;
+    const parsedHalfRate = parseFloat(form.half_day_rate) || 0;
+    const canSave = isDaily ? parsedFullRate > 0 : parsedSalary > 0;
 
     return (
         <div className="modal-backdrop">
@@ -685,7 +753,7 @@ function RateForm({form, setForm, onClose, onSaved}) {
                         </div>
                         <div>
                             <h2 className="modern-modal-title">
-                                {getLanguage() === 'gu' ? 'માસિક ફિક્સ પગાર સેટ કરો' : 'Set Monthly Salary'}
+                                {getLanguage() === 'gu' ? 'પગાર રેટ સેટ કરો' : 'Set Salary Rate'}
                             </h2>
                             <div className="modern-modal-subpills">
                                 <span className="modern-modal-pill employee-pill">
@@ -702,6 +770,34 @@ function RateForm({form, setForm, onClose, onSaved}) {
                     </button>
                 </div>
 
+                {/* Salary type toggle: Monthly fixed vs Daily fixed per attended day */}
+                <div style={{display: 'flex', gap: '6px', marginBottom: '12px'}}>
+                    <button
+                        type="button"
+                        onClick={() => setForm({...form, salary_mode: 'monthly'})}
+                        style={{
+                            flex: 1, padding: '9px 6px', borderRadius: '10px', fontSize: '12px', fontWeight: 800, cursor: 'pointer',
+                            border: !isDaily ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
+                            background: !isDaily ? '#dcfce7' : '#f8fafc',
+                            color: !isDaily ? '#166534' : '#475569'
+                        }}
+                    >
+                        📅 {getLanguage() === 'gu' ? 'માસિક પગાર' : 'Monthly Salary'}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setForm({...form, salary_mode: 'daily'})}
+                        style={{
+                            flex: 1, padding: '9px 6px', borderRadius: '10px', fontSize: '12px', fontWeight: 800, cursor: 'pointer',
+                            border: isDaily ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
+                            background: isDaily ? '#dcfce7' : '#f8fafc',
+                            color: isDaily ? '#166534' : '#475569'
+                        }}
+                    >
+                        ☀️ {getLanguage() === 'gu' ? 'રોજનો ફિક્સ રેટ' : 'Daily Fixed Rate'}
+                    </button>
+                </div>
+
                 <div className="form-grid two salary-modal-grid" style={{gap: '10px', marginBottom: '10px'}}>
                     <Field label={getLanguage() === 'gu' ? 'ક્યારથી લાગુ (Effective month)' : 'Effective month'}>
                         <input
@@ -712,40 +808,98 @@ function RateForm({form, setForm, onClose, onSaved}) {
                             required
                         />
                     </Field>
-                    <div className="modern-input-field" style={{marginBottom: 0}}>
-                        <label className="modern-input-label">
-                            <span>{getLanguage() === 'gu' ? 'માસિક પગાર (Monthly Salary)' : 'Full monthly salary'}</span>
-                        </label>
-                        <div className="modern-currency-wrapper">
-                            <span className="modern-currency-prefix">₹</span>
-                            <input
-                                type="number"
-                                min="0.01"
-                                step="0.01"
-                                inputMode="decimal"
-                                placeholder="0.00"
-                                className="modern-currency-input"
-                                value={form.monthly_salary}
-                                onChange={event => setForm({...form, monthly_salary: event.target.value})}
-                                required
-                            />
+                    {!isDaily && (
+                        <div className="modern-input-field" style={{marginBottom: 0}}>
+                            <label className="modern-input-label">
+                                <span>{getLanguage() === 'gu' ? 'માસિક પગાર (Monthly Salary)' : 'Full monthly salary'}</span>
+                            </label>
+                            <div className="modern-currency-wrapper">
+                                <span className="modern-currency-prefix">₹</span>
+                                <input
+                                    type="number"
+                                    min="0.01"
+                                    step="0.01"
+                                    inputMode="decimal"
+                                    placeholder="0.00"
+                                    className="modern-currency-input"
+                                    value={form.monthly_salary}
+                                    onChange={event => setForm({...form, monthly_salary: event.target.value})}
+                                    required
+                                />
+                            </div>
                         </div>
-                    </div>
+                    )}
+                    {isDaily && (
+                        <div className="modern-input-field" style={{marginBottom: 0}}>
+                            <label className="modern-input-label">
+                                <span>{getLanguage() === 'gu' ? 'આખા દિવસનો રેટ (Full Day)' : 'Full day rate'}</span>
+                            </label>
+                            <div className="modern-currency-wrapper">
+                                <span className="modern-currency-prefix">₹</span>
+                                <input
+                                    type="number"
+                                    min="0.01"
+                                    step="0.01"
+                                    inputMode="decimal"
+                                    placeholder="500"
+                                    className="modern-currency-input"
+                                    value={form.full_day_rate}
+                                    onChange={event => {
+                                        const full = event.target.value;
+                                        const autoHalf = form.half_day_rate === '' || form.half_day_rate === undefined;
+                                        setForm({...form, full_day_rate: full, half_day_rate: autoHalf && parseFloat(full) > 0 ? String(parseFloat(full) / 2) : form.half_day_rate});
+                                    }}
+                                    required
+                                />
+                            </div>
+                        </div>
+                    )}
                 </div>
 
-                <div className="quick-amount-chips" style={{marginBottom: '10px'}}>
-                    <span style={{fontSize: '9.5px', color: '#94a3b8', marginRight: '1px'}}>ઝડપી રકમ:</span>
-                    {[8000, 10000, 12000, 15000, 20000, 25000].map(amt => (
-                        <button
-                            key={amt}
-                            type="button"
-                            className="quick-amount-chip"
-                            onClick={() => setForm({...form, monthly_salary: amt.toString()})}
-                        >
-                            ₹{amt.toLocaleString('en-IN')}
-                        </button>
-                    ))}
-                </div>
+                {isDaily && (
+                    <div className="form-grid two salary-modal-grid" style={{gap: '10px', marginBottom: '10px'}}>
+                        <div className="modern-input-field" style={{marginBottom: 0}}>
+                            <label className="modern-input-label">
+                                <span>{getLanguage() === 'gu' ? 'અડધા દિવસનો રેટ (Half Day)' : 'Half day rate'}</span>
+                            </label>
+                            <div className="modern-currency-wrapper">
+                                <span className="modern-currency-prefix">₹</span>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    inputMode="decimal"
+                                    placeholder="250"
+                                    className="modern-currency-input"
+                                    value={form.half_day_rate}
+                                    onChange={event => setForm({...form, half_day_rate: event.target.value})}
+                                    required
+                                />
+                            </div>
+                        </div>
+                        <div style={{display: 'flex', alignItems: 'center', fontSize: '11px', color: '#64748b', lineHeight: 1.5}}>
+                            {getLanguage() === 'gu'
+                                ? 'કર્મચારી જેટલા દિવસ આવે તેટલા દિવસનો જ પગાર ગણાશે. રજા / ગેરહાજર દિવસનો પગાર નહીં મળે.'
+                                : 'Salary counts only for attended days. Leave and absent days earn nothing.'}
+                        </div>
+                    </div>
+                )}
+
+                {!isDaily && (
+                    <div className="quick-amount-chips" style={{marginBottom: '10px'}}>
+                        <span style={{fontSize: '9.5px', color: '#94a3b8', marginRight: '1px'}}>ઝડપી રકમ:</span>
+                        {[8000, 10000, 12000, 15000, 20000, 25000].map(amt => (
+                            <button
+                                key={amt}
+                                type="button"
+                                className="quick-amount-chip"
+                                onClick={() => setForm({...form, monthly_salary: amt.toString()})}
+                            >
+                                ₹{amt.toLocaleString('en-IN')}
+                            </button>
+                        ))}
+                    </div>
+                )}
 
                 <div style={{display: 'flex', alignItems: 'center', gap: '5px', fontSize: '10.5px', color: '#64748b', margin: '6px 0 10px'}}>
                     <Eye size={12}/>
@@ -758,11 +912,13 @@ function RateForm({form, setForm, onClose, onSaved}) {
                     <button type="button" className="btn-secondary-ghost" onClick={onClose}>
                         {getLanguage() === 'gu' ? 'રદ કરો' : 'Cancel'}
                     </button>
-                    <button type="submit" className="btn-submit-action addition" disabled={busy || !parsedSalary}>
+                    <button type="submit" className="btn-submit-action addition" disabled={busy || !canSave}>
                         {busy ? (getLanguage() === 'gu' ? 'સેવ થાય છે…' : 'Saving…') : (
                             <>
                                 <Check size={14}/>
-                                <span>{parsedSalary > 0 ? (getLanguage() === 'gu' ? `પગાર સેવ (₹${parsedSalary.toLocaleString('en-IN')})` : `Save salary (₹${parsedSalary.toLocaleString('en-IN')})`) : (getLanguage() === 'gu' ? 'પગાર સેવ કરો' : 'Save salary')}</span>
+                                <span>{isDaily
+                                    ? (parsedFullRate > 0 ? (getLanguage() === 'gu' ? `રેટ સેવ (આખો ₹${parsedFullRate.toLocaleString('en-IN')} / અડધો ₹${parsedHalfRate.toLocaleString('en-IN')})` : `Save rate (Full ₹${parsedFullRate.toLocaleString('en-IN')} / Half ₹${parsedHalfRate.toLocaleString('en-IN')})`) : (getLanguage() === 'gu' ? 'રેટ સેવ કરો' : 'Save rate'))
+                                    : (parsedSalary > 0 ? (getLanguage() === 'gu' ? `પગાર સેવ (₹${parsedSalary.toLocaleString('en-IN')})` : `Save salary (₹${parsedSalary.toLocaleString('en-IN')})`) : (getLanguage() === 'gu' ? 'પગાર સેવ કરો' : 'Save salary'))}</span>
                             </>
                         )}
                     </button>
