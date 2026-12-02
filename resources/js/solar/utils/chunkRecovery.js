@@ -33,3 +33,5 @@ export function installChunkRecovery() {
         if (isChunkLoadError(event?.reason)) reloadOnceForChunkError();
     });
 }
+
+// Installed from app.js on startup; boundaries also call reloadOnceForChunkError directly.
