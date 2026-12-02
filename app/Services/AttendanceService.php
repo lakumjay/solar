@@ -427,10 +427,16 @@ class AttendanceService
 
             $rawDayType = $data['day_type'] ?? 'full_day';
             $dayType = in_array($rawDayType, ['full_day', 'half_day', 'absent'], true) ? $rawDayType : 'full_day';
+            // Half day can be first half (morning) or second half (afternoon).
+            $halfDayPart = $dayType === 'half_day'
+                ? (in_array($data['half_day_part'] ?? '', ['first_half', 'second_half'], true) ? $data['half_day_part'] : 'first_half')
+                : null;
             $shiftStartStr = substr((string) ($employee->shift_start ?: '09:00:00'), 0, 5);
-            $shiftEndStr = $dayType === 'half_day'
-                ? '13:30'
-                : substr((string) ($employee->shift_end ?: '18:00:00'), 0, 5);
+            $shiftEndStr = substr((string) ($employee->shift_end ?: '18:00:00'), 0, 5);
+            if ($dayType === 'half_day') {
+                $shiftStartStr = $halfDayPart === 'second_half' ? '13:30' : $shiftStartStr;
+                $shiftEndStr = $halfDayPart === 'second_half' ? $shiftEndStr : '13:30';
+            }
 
             $clockIn = Carbon::parse($date->toDateString() . ' ' . $shiftStartStr);
             $clockOut = Carbon::parse($date->toDateString() . ' ' . $shiftEndStr);
@@ -476,6 +482,7 @@ class AttendanceService
                     'work_minutes' => $workMinutes,
                     'break_minutes' => $breakMinutes,
                     'status' => $status,
+                    'half_day_part' => $halfDayPart,
                     'is_late' => false,
                     'is_early_out' => false,
                     'manual_correction' => true,
@@ -507,6 +514,7 @@ class AttendanceService
                     'work_minutes' => $workMinutes,
                     'break_minutes' => $breakMinutes,
                     'status' => $status,
+                    'half_day_part' => $halfDayPart,
                     'is_early_out' => false,
                     'overtime_minutes' => 0,
                     'manual_correction' => true,
@@ -529,7 +537,7 @@ class AttendanceService
                 'manager_attendance',
                 $record->id,
                 "Quick checklist attendance ({$dayType}) recorded for {$employee->employee_code} on {$date->toDateString()}",
-                ['employee_id' => $employee->id, 'attendance_date' => $date->toDateString(), 'day_type' => $dayType]
+                ['employee_id' => $employee->id, 'attendance_date' => $date->toDateString(), 'day_type' => $dayType, 'half_day_part' => $halfDayPart]
             );
 
             return $record->fresh(['employee.user:id,name,email', 'recordedBy:id,name', 'breaks']);
