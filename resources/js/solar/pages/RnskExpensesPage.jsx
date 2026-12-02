@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {ArrowRight, Calendar, CheckCircle2, Clock, FileText, HandCoins, History, IndianRupee, Layers, LayoutGrid, PencilLine, Plus, ReceiptIndianRupee, RotateCcw, Scale, Search, Settings2, Sparkles, Split, Table, Trash2, X, Zap} from 'lucide-react';
 import {api, getApiBaseUrl} from '../api';
 import {Empty, Field, Loading, Metric} from '../components/Common';
+import ReceiptPopup from '../components/ReceiptPopup';
 import {monthStart, today} from '../config';
 import {number, indianAmount, shortDate} from '../format';
 import { getLanguage, t } from '../utils/translations';
@@ -31,6 +32,7 @@ export default function RnskExpensesPage({currentUser}) {
     const [expenseForm, setExpenseForm] = useState(null);
     const [settlement, setSettlement] = useState(null);
     const [showConfigModal, setShowConfigModal] = useState(false);
+    const [receiptUrl, setReceiptUrl] = useState(null);
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const [activeTab, setActiveTab] = useState('ledger'); // 'ledger' or 'settlements'
@@ -583,6 +585,7 @@ export default function RnskExpensesPage({currentUser}) {
                                                         entry={entry}
                                                         canManage={data.can_manage}
                                                         currentLang={currentLang}
+                                                        onReceipt={() => setReceiptUrl(entry.receipt_url)}
                                                         onEdit={() => setExpenseForm(entry)}
                                                         onCancel={() => action(entry, 'cancel')}
                                                         onReverse={() => action(entry, 'reverse')}
@@ -608,6 +611,7 @@ export default function RnskExpensesPage({currentUser}) {
                                                                 entry={entry}
                                                                 canManage={data.can_manage}
                                                                 currentLang={currentLang}
+                                                                onReceipt={() => setReceiptUrl(entry.receipt_url)}
                                                                 onEdit={() => setExpenseForm(entry)}
                                                                 onCancel={() => action(entry, 'cancel')}
                                                                 onReverse={() => action(entry, 'reverse')}
@@ -760,6 +764,7 @@ export default function RnskExpensesPage({currentUser}) {
                     entry={expenseForm.id ? expenseForm : null}
                     companies={data.settings.companies || []}
                     currentLang={currentLang}
+                    onReceipt={url => setReceiptUrl(url)}
                     onClose={() => setExpenseForm(null)}
                     onSaved={completed}
                 />
@@ -782,12 +787,16 @@ export default function RnskExpensesPage({currentUser}) {
                     onSaved={completed}
                 />
             )}
+
+            {receiptUrl && (
+                <ReceiptPopup url={receiptUrl} onClose={() => setReceiptUrl(null)}/>
+            )}
         </div>
     );
 }
 
 // ── COMPONENT: RNSK Expense Card (Matches ExpensesPage ExpenseCard) ──
-function RnskExpenseCard({entry, canManage, onEdit, onCancel, onReverse, currentLang = getLanguage()}) {
+function RnskExpenseCard({entry, canManage, onReceipt, onEdit, onCancel, onReverse, currentLang = getLanguage()}) {
     if (entry.type === 'settlement') {
         return (
             <div className="expense-entry-card settlement">
@@ -862,9 +871,9 @@ function RnskExpenseCard({entry, canManage, onEdit, onCancel, onReverse, current
                 </i>
                 <div className="row-actions">
                     {entry.receipt_url && (
-                        <a className="link" href={entry.receipt_url} target="_blank" rel="noreferrer">
+                        <button type="button" className="link" onClick={onReceipt}>
                             <FileText size={14}/> Receipt
-                        </a>
+                        </button>
                     )}
                     {canManage && entry.editable && (
                         <>
@@ -882,7 +891,7 @@ function RnskExpenseCard({entry, canManage, onEdit, onCancel, onReverse, current
 }
 
 // ── COMPONENT: RNSK Ledger Row ──
-function RnskLedgerRow({entry, canManage, onEdit, onCancel, onReverse, currentLang = getLanguage()}) {
+function RnskLedgerRow({entry, canManage, onReceipt, onEdit, onCancel, onReverse, currentLang = getLanguage()}) {
     if (entry.type === 'settlement') {
         return (
             <tr>
@@ -961,9 +970,9 @@ function RnskLedgerRow({entry, canManage, onEdit, onCancel, onReverse, currentLa
             <td>
                 <div className="row-actions">
                     {entry.receipt_url && (
-                        <a className="link" href={entry.receipt_url} target="_blank" rel="noreferrer">
+                        <button type="button" className="link" onClick={onReceipt}>
                             <FileText size={14}/> Receipt
-                        </a>
+                        </button>
                     )}
                     {canManage && entry.editable && (
                         <>
@@ -981,7 +990,7 @@ function RnskLedgerRow({entry, canManage, onEdit, onCancel, onReverse, currentLa
 }
 
 // ── MODAL 1: Add / Edit RNSK Expense Form (4-Step Wizard Matching ExpenseForm) ──
-function RnskExpenseModal({entry, companies, onClose, onSaved, currentLang}) {
+function RnskExpenseModal({entry, companies, onReceipt, onClose, onSaved, currentLang}) {
     const activeCompanies = useMemo(() => {
         return (companies || [])
             .filter(c => c.active !== false)
@@ -1356,9 +1365,9 @@ function RnskExpenseModal({entry, companies, onClose, onSaved, currentLang}) {
 
                             {entry?.receipt_url && (
                                 <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '7px'}}>
-                                    <a href={entry.receipt_url} target="_blank" rel="noreferrer" style={{color: '#0f766e', fontSize: '11.5px', fontWeight: 700}}>
+                                    <button type="button" onClick={() => onReceipt && onReceipt(entry.receipt_url)} style={{color: '#0f766e', fontSize: '11.5px', fontWeight: 700, background: 'none', border: 0, padding: 0, cursor: 'pointer'}}>
                                         📄 View Existing Receipt
-                                    </a>
+                                    </button>
                                     <label className="toggle" style={{fontSize: '11px', margin: 0}}>
                                         <input type="checkbox" checked={removeReceipt} onChange={e => setRemoveReceipt(e.target.checked)}/>
                                         <span/> Remove receipt
