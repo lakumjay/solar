@@ -87,6 +87,19 @@ export default function AttendancePage({canCorrect, canRecord}) {
     }, [todayStr, yesterdayStr]);
 
     const pendingLeaves = useMemo(() => allLeaves.filter(l => l.status === 'pending'), [allLeaves]);
+    // Approved leaves covering the selected attendance date, keyed by employee id.
+    // Used by the Quick Attendance Checklist: an employee on approved full-day leave
+    // shows as Absent (Approved Leave), never as Pending (Mark).
+    const approvedLeavesByEmployee = useMemo(() => {
+        const map = {};
+        (allLeaves || []).forEach(l => {
+            if (l.status !== 'approved') return;
+            const from = (l.date_from || '').slice(0, 10);
+            const to = (l.date_to || l.date_from || '').slice(0, 10);
+            if (from && from <= date && to >= date) map[String(l.employee_id)] = l;
+        });
+        return map;
+    }, [allLeaves, date]);
     const activeLeaves = useMemo(() => allLeaves.filter(isLeaveActiveOrRecent), [allLeaves, isLeaveActiveOrRecent]);
     const pastLeaves = useMemo(() => allLeaves.filter(l => !isLeaveActiveOrRecent(l)), [allLeaves, isLeaveActiveOrRecent]);
 
@@ -286,19 +299,22 @@ export default function AttendancePage({canCorrect, canRecord}) {
 
     const checklistEmployees = useMemo(() => {
         const activeList = (employees || []).filter(emp => emp.active !== false);
+        // Settled = attendance row exists OR employee is on approved full-day leave for this date
+        const isSettled = (emp) => Boolean(
+            (rows || []).some(r => String(r.employee_id) === String(emp.id) || String(r.employee?.id) === String(emp.id))
+            || approvedLeavesByEmployee[String(emp.id)]?.day_part === 'full_day'
+        );
         // Sort so manager_attendance_only or pending attendance appear first
         return [...activeList].sort((a, b) => {
-            const aRow = (rows || []).find(r => String(r.employee_id) === String(a.id) || String(r.employee?.id) === String(a.id));
-            const bRow = (rows || []).find(r => String(r.employee_id) === String(b.id) || String(r.employee?.id) === String(b.id));
             if (Boolean(a.manager_attendance_only) !== Boolean(b.manager_attendance_only)) {
                 return a.manager_attendance_only ? -1 : 1;
             }
-            if (Boolean(aRow) !== Boolean(bRow)) {
-                return aRow ? 1 : -1;
+            if (isSettled(a) !== isSettled(b)) {
+                return isSettled(a) ? 1 : -1;
             }
             return String(a.name || '').localeCompare(String(b.name || ''));
         });
-    }, [employees, rows]);
+    }, [employees, rows, approvedLeavesByEmployee]);
 
     const confirmQuickAttendance = async (emp, chosenDayType = quickDayType) => {
         if (!emp?.id) return;
@@ -1258,7 +1274,7 @@ export default function AttendancePage({canCorrect, canRecord}) {
                             color: '#166534',
                             border: '1px solid #86efac'
                         }}>
-                            ✅ {checklistEmployees.filter(emp => (rows || []).some(r => String(r.employee_id) === String(emp.id) || String(r.employee?.id) === String(emp.id))).length} / {checklistEmployees.length} {currentLang === 'en' ? 'Completed' : 'પૂર્ણ'}
+                            ✅ {checklistEmployees.filter(emp => (rows || []).some(r => String(r.employee_id) === String(emp.id) || String(r.employee?.id) === String(emp.id)) || approvedLeavesByEmployee[String(emp.id)]?.day_part === 'full_day').length} / {checklistEmployees.length} {currentLang === 'en' ? 'Completed' : 'પૂર્ણ'}
                         </span>
                     </div>
 
@@ -1275,17 +1291,24 @@ export default function AttendancePage({canCorrect, canRecord}) {
                             const isSelectedForConfirm = String(quickSelectEmpId) === String(emp.id);
                             const isSavingThis = String(savingQuickEmpId) === String(emp.id);
                             const empPendingLeave = pendingLeaves.find(l => String(l.employee_id) === String(emp.id));
+                            const empApprovedLeave = approvedLeavesByEmployee[String(emp.id)];
+                            // Approved full-day leave with no attendance row: settled as Absent (Approved Leave).
+                            // Admin can still click and change it if the employee actually comes that day.
+                            const isOnApprovedLeave = !attRow && empApprovedLeave?.day_part === 'full_day';
+                            const isHalfDayApprovedLeave = !attRow && empApprovedLeave && empApprovedLeave.day_part !== 'full_day';
 
                             return (
                                 <div
                                     key={emp.id}
                                     style={{
-                                        background: isAbsent ? '#fff5f5' : (isCompleted ? '#ffffff' : (isSelectedForConfirm ? '#fffbeb' : '#ffffff')),
+                                        background: isAbsent ? '#fff5f5' : (isOnApprovedLeave ? '#f0fdf4' : (isCompleted ? '#ffffff' : (isSelectedForConfirm ? '#fffbeb' : '#ffffff'))),
                                         border: isAbsent
                                             ? '1.5px solid #f87171'
-                                            : (isCompleted
-                                                ? '1.5px solid #4ade80'
-                                                : (isSelectedForConfirm ? '1.5px solid #f59e0b' : '1.5px dashed #cbd5e1')),
+                                            : (isOnApprovedLeave
+                                                ? '1.5px solid #86efac'
+                                                : (isCompleted
+                                                    ? '1.5px solid #4ade80'
+                                                    : (isSelectedForConfirm ? '1.5px solid #f59e0b' : '1.5px dashed #cbd5e1'))),
                                         borderRadius: '12px',
                                         padding: '10px 12px',
                                         display: 'flex',
@@ -1301,7 +1324,7 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                                     setQuickSelectEmpId(null);
                                                 } else {
                                                     setQuickSelectEmpId(emp.id);
-                                                    setQuickDayType(isAbsent ? 'absent' : (isHalfDay ? 'half_day' : 'full_day'));
+                                                    setQuickDayType(isAbsent || isOnApprovedLeave ? 'absent' : (isHalfDay || isHalfDayApprovedLeave ? 'half_day' : 'full_day'));
                                                 }
                                             }}
                                             style={{
@@ -1317,23 +1340,27 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                             {/* Custom Visual Checkbox: Red X if absent, Green Checkmark if completed, Empty Box if pending */}
                                             <div
                                                 role="checkbox"
-                                                aria-checked={isCompleted}
-                                                title={isAbsent ? 'ગેરહાજર નોંધાયેલ છે (Click to edit)' : (isCompleted ? 'હાજરી પૂર્ણ છે (Click to edit)' : 'હાજરી બાકી છે (Click to mark)')}
+                                                aria-checked={isCompleted || isOnApprovedLeave}
+                                                title={isAbsent ? 'ગેરહાજર નોંધાયેલ છે (Click to edit)' : (isOnApprovedLeave ? 'રજા મંજૂર છે - Absent (Approved Leave). હાજર હોય તો Click કરી બદલો' : (isCompleted ? 'હાજરી પૂર્ણ છે (Click to edit)' : 'હાજરી બાકી છે (Click to mark)'))}
                                                 style={{
                                                     width: '24px',
                                                     height: '24px',
                                                     borderRadius: '7px',
                                                     border: isAbsent
                                                         ? '2px solid #dc2626'
-                                                        : (isCompleted
-                                                            ? '2px solid #16a34a'
-                                                            : (isSelectedForConfirm ? '2px solid #f59e0b' : '2px solid #94a3b8')),
+                                                        : (isOnApprovedLeave
+                                                            ? '2px solid #10b981'
+                                                            : (isCompleted
+                                                                ? '2px solid #16a34a'
+                                                                : (isSelectedForConfirm ? '2px solid #f59e0b' : '2px solid #94a3b8'))),
                                                     background: isAbsent
                                                         ? '#dc2626'
-                                                        : (isCompleted
-                                                            ? '#16a34a'
-                                                            : (isSelectedForConfirm ? '#fef3c7' : '#f8fafc')),
-                                                    color: isAbsent || isCompleted ? '#ffffff' : '#0f172a',
+                                                        : (isOnApprovedLeave
+                                                            ? '#10b981'
+                                                            : (isCompleted
+                                                                ? '#16a34a'
+                                                                : (isSelectedForConfirm ? '#fef3c7' : '#f8fafc'))),
+                                                    color: isAbsent || isCompleted || isOnApprovedLeave ? '#ffffff' : '#0f172a',
                                                     display: 'grid',
                                                     placeItems: 'center',
                                                     fontWeight: 900,
@@ -1341,10 +1368,10 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                                     flexShrink: 0,
                                                     boxShadow: isAbsent
                                                         ? '0 2px 6px rgba(220, 38, 38, 0.25)'
-                                                        : (isCompleted ? '0 2px 6px rgba(22, 163, 74, 0.25)' : 'none')
+                                                        : (isOnApprovedLeave ? '0 2px 6px rgba(16, 185, 129, 0.25)' : (isCompleted ? '0 2px 6px rgba(22, 163, 74, 0.25)' : 'none'))
                                                 }}
                                             >
-                                                {isAbsent ? '✕' : (isCompleted ? '✓' : '')}
+                                                {isAbsent || isOnApprovedLeave ? '✕' : (isCompleted ? '✓' : '')}
                                             </div>
                                             <div style={{minWidth: 0, flex: 1}}>
                                                 <div style={{display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap'}}>
@@ -1381,24 +1408,38 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                                         ⏳ રજા અરજી પેન્ડિંગ ({empPendingLeave.day_part?.replace('_', ' ')})
                                                     </span>
                                                 )}
+                                                {isHalfDayApprovedLeave && (
+                                                    <span style={{
+                                                        display: 'inline-block',
+                                                        fontSize: '9.5px',
+                                                        padding: '1px 6px',
+                                                        borderRadius: '4px',
+                                                        background: '#dcfce7',
+                                                        color: '#166534',
+                                                        fontWeight: 700,
+                                                        marginTop: '2px'
+                                                    }}>
+                                                        🌴 {currentLang === 'en' ? `Approved leave (${empApprovedLeave.day_part?.replace('_', ' ')})` : `રજા મંજૂર (${empApprovedLeave.day_part?.replace('_', ' ')})`}
+                                                    </span>
+                                                )}
                                             </div>
                                         </label>
 
                                         {/* Status Badge */}
-                                        {isCompleted ? (
+                                        {isCompleted || isOnApprovedLeave ? (
                                             <span
                                                 onClick={() => {
                                                     setQuickSelectEmpId(isSelectedForConfirm ? null : emp.id);
-                                                    setQuickDayType(isAbsent ? 'absent' : (isHalfDay ? 'half_day' : 'full_day'));
+                                                    setQuickDayType(isAbsent || isOnApprovedLeave ? 'absent' : (isHalfDay ? 'half_day' : 'full_day'));
                                                 }}
                                                 style={{
                                                     fontSize: '10.5px',
                                                     fontWeight: 800,
                                                     padding: '3px 8px',
                                                     borderRadius: '6px',
-                                                    background: isAbsent ? '#fee2e2' : (isHalfDay ? '#fef3c7' : '#dcfce7'),
-                                                    color: isAbsent ? '#991b1b' : (isHalfDay ? '#92400e' : '#166534'),
-                                                    border: isAbsent ? '1px solid #fca5a5' : (isHalfDay ? '1px solid #fde68a' : '1px solid #86efac'),
+                                                    background: isAbsent ? '#fee2e2' : (isOnApprovedLeave ? '#dcfce7' : (isHalfDay ? '#fef3c7' : '#dcfce7')),
+                                                    color: isAbsent ? '#991b1b' : (isHalfDay && !isOnApprovedLeave ? '#92400e' : '#166534'),
+                                                    border: isAbsent ? '1px solid #fca5a5' : (isHalfDay && !isOnApprovedLeave ? '1px solid #fde68a' : '1px solid #86efac'),
                                                     cursor: 'pointer',
                                                     whiteSpace: 'nowrap'
                                                 }}
@@ -1406,16 +1447,18 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                             >
                                                 {isAbsent
                                                     ? (currentLang === 'en' ? '❌ Absent' : '❌ Absent (ગેરહાજર)')
-                                                    : (isHalfDay
-                                                        ? (currentLang === 'en' ? '🌗 Half Day' : '🌗 Half Day (અડધો દિવસ)')
-                                                        : (currentLang === 'en' ? '✅ Full Day' : '✅ Full Day (આખો દિવસ)'))}
+                                                    : (isOnApprovedLeave
+                                                        ? (currentLang === 'en' ? '🌴 Absent (Approved Leave)' : '🌴 Absent (રજા મંજૂર)')
+                                                        : (isHalfDay
+                                                            ? (currentLang === 'en' ? '🌗 Half Day' : '🌗 Half Day (અડધો દિવસ)')
+                                                            : (currentLang === 'en' ? '✅ Full Day' : '✅ Full Day (આખો દિવસ)')))}
                                             </span>
                                         ) : (
                                             <button
                                                 type="button"
                                                 onClick={() => {
                                                     setQuickSelectEmpId(isSelectedForConfirm ? null : emp.id);
-                                                    setQuickDayType('full_day');
+                                                    setQuickDayType(isHalfDayApprovedLeave ? 'half_day' : 'full_day');
                                                 }}
                                                 style={{
                                                     fontSize: '10.5px',
@@ -1502,7 +1545,14 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                             <button
                                                 type="button"
                                                 disabled={isSavingThis}
-                                                onClick={() => confirmQuickAttendance(emp, quickDayType)}
+                                                onClick={() => {
+                                                    // Already settled on approved leave: confirming Absent needs no save.
+                                                    if (isOnApprovedLeave && quickDayType === 'absent') {
+                                                        setQuickSelectEmpId(null);
+                                                        return;
+                                                    }
+                                                    confirmQuickAttendance(emp, quickDayType);
+                                                }}
                                                 style={{
                                                     padding: '6px 12px',
                                                     borderRadius: '8px',
