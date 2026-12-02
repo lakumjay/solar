@@ -9,6 +9,12 @@
     RewriteCond %{HTTP_HOST} ^(?:www\.)?rns\.snwebkarma\.in$ [NC]
     RewriteRule ^(.*)$ https://www.rns.snwebkarma.in/$1 [L,R=301]
 
+    # Missing build assets must return a real 404, never the SPA HTML.
+    # Otherwise browsers fail with a JavaScript MIME type error after a deploy.
+    RewriteCond %{REQUEST_URI} ^/build/ [NC]
+    RewriteCond %{DOCUMENT_ROOT}/public%{REQUEST_URI} !-f
+    RewriteRule ^ - [R=404,L]
+
     RewriteRule ^public(?:/|$) - [L]
 
     RewriteRule ^(?:app|bootstrap|config|database|resources|routes|storage|vendor)(?:/|$) - [F,L,NC]
