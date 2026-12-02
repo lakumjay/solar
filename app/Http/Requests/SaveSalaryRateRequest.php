@@ -15,10 +15,10 @@ class SaveSalaryRateRequest extends FormRequest
     {
         return [
             'effective_month' => ['required', 'date_format:Y-m'],
-            'salary_mode' => ['nullable', 'string', 'in:monthly,daily'],
-            'monthly_salary' => ['required_if:salary_mode,monthly', 'nullable', 'numeric', 'min:0.01', 'max:9999999999.99'],
-            'full_day_rate' => ['required_if:salary_mode,daily', 'nullable', 'numeric', 'min:0.01', 'max:9999999999.99'],
-            'half_day_rate' => ['required_if:salary_mode,daily', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            'salary_mode' => ['nullable', 'string', 'in:monthly,daily,fixed'],
+            'monthly_salary' => ['required_if:salary_mode,monthly,fixed', 'nullable', 'numeric', 'min:0.01', 'max:9999999999.99'],
+            'full_day_rate' => ['required_if:salary_mode,daily,fixed', 'nullable', 'numeric', 'min:0.01', 'max:9999999999.99'],
+            'half_day_rate' => ['required_if:salary_mode,daily,fixed', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
         ];
     }
 }
