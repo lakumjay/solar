@@ -280,6 +280,27 @@ export default function SalaryPage() {
                                                     <span>+ Extra Work</span>
                                                 </button>
                                             )}
+                                            {row.configured && (
+                                                <button
+                                                    type="button"
+                                                    className="salary-action-btn add-extra"
+                                                    style={{background: '#fef2f2', color: '#b91c1c', borderColor: '#fecaca'}}
+                                                    onClick={() => setAdjustmentForm({
+                                                        employee: row.employee,
+                                                        employee_id: row.employee.id,
+                                                        salary_month: month,
+                                                        type: 'deduction',
+                                                        work_date: new Date().toISOString().slice(0, 10),
+                                                        amount: '',
+                                                        reason: 'Advance',
+                                                        company_id: '',
+                                                        add_to_shared_expenses: false
+                                                    })}
+                                                >
+                                                    <TrendingDown size={13}/>
+                                                    <span>− Advance / Cut</span>
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
                                 ))}
@@ -764,10 +785,10 @@ function SalaryReceiptModal({row, month, onClose}) {
     const adjDate = a => a.work_date || (a.created_at ? a.created_at.slice(0, 10) : '');
 
     const earningLines = isDaily ? [
-        [`Full days (${number(row.full_days_count)} × ${money(row.full_day_rate)})`, Number(row.full_days_count || 0) * Number(row.full_day_rate || 0)],
-        [`Half days (${number(row.half_days_count)} × ${money(row.half_day_rate)})`, Number(row.half_days_count || 0) * Number(row.half_day_rate || 0)],
+        [`Full days present (${number(row.full_days_count)} × ${money(row.full_day_rate)})`, Number(row.full_days_count || 0) * Number(row.full_day_rate || 0)],
+        [`Half days present (${number(row.half_days_count)} × ${money(row.half_day_rate)})`, Number(row.half_days_count || 0) * Number(row.half_day_rate || 0)],
     ] : [
-        [`Monthly salary (prorated ${number(row.eligible_units)} / ${number(row.scheduled_units)} units)`, Number(row.prorated_gross || 0)],
+        [row.salary_mode === 'fixed' ? 'Fixed salary' : 'Monthly salary', Number(row.prorated_gross || 0)],
     ];
 
     const printReceipt = () => {
@@ -784,7 +805,7 @@ function SalaryReceiptModal({row, month, onClose}) {
 <table>
 <tr><td>Employee</td><td style="text-align:right;"><b>${esc(row.employee.name)}</b> (${esc(row.employee.employee_code)})</td></tr>
 <tr><td>Salary type</td><td style="text-align:right;">${isDaily ? `Daily Fixed (Full ${esc(money(row.full_day_rate))} / Half ${esc(money(row.half_day_rate))})` : (row.salary_mode === 'fixed' ? `Fixed Salary ${esc(money(row.monthly_salary))} (Full ${esc(money(row.full_day_rate))} / Half ${esc(money(row.half_day_rate))})` : `Monthly ${esc(money(row.monthly_salary))}`)}</td></tr>
-<tr><td>Attendance</td><td style="text-align:right;">Present ${esc(number(row.attendance.present))} · Half ${esc(row.attendance.half_days + row.attendance.short_days)} · Absent ${esc(number(row.attendance.absent))} · Leave ${esc(number(row.attendance.approved_leave))}</td></tr>
+<tr><td>Attendance</td><td style="text-align:right;">Present ${esc(number(row.attendance.present))} days · Half ${esc(row.attendance.half_days + row.attendance.short_days)} · Absent ${esc(number(row.attendance.absent))} · Leave ${esc(number(row.attendance.approved_leave))}</td></tr>
 <tr><td>Receipt date</td><td style="text-align:right;">${esc(todayLabel)}</td></tr>
 ${section('Earnings')}
 ${earningLines.map(([label, amount]) => line(label, money(amount))).join('')}
@@ -815,9 +836,39 @@ ${cancelledList.length ? section('Cancelled entries (not counted)') + cancelledL
         setTimeout(() => win.print(), 300);
     };
 
+    const shareReceipt = async () => {
+        if (!company) {
+            setPrintError(gu ? 'પહેલા કઈ કંપનીએ પગાર આપ્યો તે પસંદ કરો.' : 'Please select which company paid the salary first.');
+            return;
+        }
+        setPrintError('');
+        const lines = [
+            `${company.name} - Salary Receipt`,
+            `${monthLabel} · ${todayLabel}`,
+            `Employee: ${row.employee.name} (${row.employee.employee_code})`,
+            `Present: ${number(row.attendance.present)} days · Half: ${row.attendance.half_days + row.attendance.short_days} · Absent: ${number(row.attendance.absent)} · Leave: ${number(row.attendance.approved_leave)}`,
+            `Total earned: ${money(row.prorated_gross)}`,
+            ...additionsList.map(a => `Extra (+): ${a.reason || 'Extra work'} ${money(a.amount)}`),
+            ...(attendanceCut > 0 ? [`Cut for absent / leave: - ${money(attendanceCut)}`] : []),
+            ...deductionsList.map(a => `Cut (-): ${a.reason || 'Deduction'} ${money(a.amount)}`),
+            `FINAL PAYABLE: ${money(row.final_payable)}`,
+            `Paid by: ${company.name}`,
+        ];
+        const text = lines.join('\n');
+        try {
+            if (navigator.share) {
+                await navigator.share({title: `Salary Receipt - ${row.employee.name}`, text});
+            } else {
+                window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+            }
+        } catch (e) {
+            // User closed the share sheet; nothing to do.
+        }
+    };
+
     const lineRow = (label, amount, bold = false) => (
         <div style={{display: 'flex', justifyContent: 'space-between', gap: '10px', padding: '3px 0', fontWeight: bold ? 800 : 400}}>
-            <span>{label}</span><span style={{whiteSpace: 'nowrap'}}>{amount}</span>
+            <span style={{flexShrink: 0}}>{label}</span><span style={{textAlign: 'right', minWidth: 0, wordBreak: 'break-word'}}>{amount}</span>
         </div>
     );
     const sectionTitle = title => (
@@ -826,7 +877,7 @@ ${cancelledList.length ? section('Cancelled entries (not counted)') + cancelledL
 
     return (
         <div className="modal-backdrop">
-            <div className="modal modern-salary-modal" style={{maxWidth: '560px'}}>
+            <div className="modal modern-salary-modal" style={{maxWidth: '560px', width: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 120px)', overflowY: 'auto'}}>
                 <div className="modern-modal-header">
                     <div className="modern-modal-header-left">
                         <div className="modern-modal-icon-badge addition"><ReceiptIndianRupee size={20}/></div>
@@ -853,7 +904,7 @@ ${cancelledList.length ? section('Cancelled entries (not counted)') + cancelledL
                     <div style={{color: '#475569', marginBottom: '8px'}}>Salary Receipt · {monthLabel} · {todayLabel}</div>
                     {lineRow('Employee', `${row.employee.name} (${row.employee.employee_code})`)}
                     {lineRow('Salary type', isDaily ? `Daily Fixed (Full ${money(row.full_day_rate)} / Half ${money(row.half_day_rate)})` : (row.salary_mode === 'fixed' ? `Fixed Salary ${money(row.monthly_salary)} (Full ${money(row.full_day_rate)} / Half ${money(row.half_day_rate)})` : `Monthly ${money(row.monthly_salary)}`))}
-                    {lineRow('Attendance', `P ${number(row.attendance.present)} · Half ${row.attendance.half_days + row.attendance.short_days} · A ${number(row.attendance.absent)} · Leave ${number(row.attendance.approved_leave)}`)}
+                    {lineRow(gu ? 'હાજરી' : 'Attendance', `${gu ? 'હાજર' : 'Present'} ${number(row.attendance.present)} ${gu ? 'દિવસ' : 'days'} · ${gu ? 'અડધા' : 'Half'} ${row.attendance.half_days + row.attendance.short_days} · ${gu ? 'ગેરહાજર' : 'Absent'} ${number(row.attendance.absent)} · ${gu ? 'રજા' : 'Leave'} ${number(row.attendance.approved_leave)}`)}
                     {sectionTitle('Earnings')}
                     {earningLines.map(([label, amount], i) => <React.Fragment key={i}>{lineRow(label, money(amount))}</React.Fragment>)}
                     {lineRow('Total earned', money(row.prorated_gross), true)}
@@ -879,9 +930,12 @@ ${cancelledList.length ? section('Cancelled entries (not counted)') + cancelledL
                 </div>
 
                 {printError && <div className="error" style={{marginTop: '10px'}}>{printError}</div>}
-                <div style={{display: 'flex', gap: '8px', marginTop: '14px'}}>
-                    <button type="button" className="btn-submit-action addition" onClick={printReceipt} style={{flex: 1}}>
-                        <span>{gu ? 'રસીદ પ્રિન્ટ / PDF કરો' : 'Print / Save PDF Receipt'}</span>
+                <div style={{display: 'flex', gap: '8px', marginTop: '14px', flexWrap: 'wrap'}}>
+                    <button type="button" className="btn-submit-action addition" onClick={printReceipt} style={{flex: 1, minWidth: '150px'}}>
+                        <span>{gu ? 'રસીદ પ્રિન્ટ / PDF કરો' : 'Print / Save PDF'}</span>
+                    </button>
+                    <button type="button" className="btn-submit-action" onClick={shareReceipt} style={{flex: 1, minWidth: '120px', background: '#16a34a'}}>
+                        <span>{gu ? 'શેર કરો (WhatsApp)' : 'Share (WhatsApp)'}</span>
                     </button>
                     <button type="button" className="secondary" onClick={onClose}>{gu ? 'બંધ કરો' : 'Close'}</button>
                 </div>
