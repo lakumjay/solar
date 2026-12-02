@@ -127,7 +127,7 @@ class AttendanceReportService
                     $summary['scheduled_days']++;
                 }
                 $days[] = [
-                    'date' => $dateString, 'status' => $dayStatus,
+                    'date' => $dateString, 'status' => $dayStatus, 'half_day_part' => $record?->half_day_part,
                     'clock_in' => $record?->clock_in_at?->format('h:i A'), 'clock_out' => $record?->clock_out_at?->format('h:i A'),
                     'work_minutes' => $record?->work_minutes ?? 0, 'break_minutes' => $record?->break_minutes ?? 0,
                     'work_done' => $record?->work_done, 'learned' => $record?->learned,
