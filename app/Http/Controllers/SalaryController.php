@@ -87,7 +87,9 @@ class SalaryController extends Controller
             $old = $existing?->monthly_salary;
             $values = $mode === 'daily'
                 ? ['salary_mode' => 'daily', 'monthly_salary' => null, 'full_day_rate' => $data['full_day_rate'], 'half_day_rate' => $data['half_day_rate'], 'created_by' => $request->user()->id]
-                : ['salary_mode' => 'monthly', 'monthly_salary' => $data['monthly_salary'], 'full_day_rate' => null, 'half_day_rate' => null, 'created_by' => $request->user()->id];
+                : ($mode === 'fixed'
+                    ? ['salary_mode' => 'fixed', 'monthly_salary' => $data['monthly_salary'], 'full_day_rate' => $data['full_day_rate'], 'half_day_rate' => $data['half_day_rate'], 'created_by' => $request->user()->id]
+                    : ['salary_mode' => 'monthly', 'monthly_salary' => $data['monthly_salary'], 'full_day_rate' => null, 'half_day_rate' => null, 'created_by' => $request->user()->id]);
             $rate = EmployeeSalaryRate::updateOrCreate(
                 ['employee_id' => $employee->id, 'effective_month' => $month->toDateString()],
                 $values,
@@ -96,7 +98,9 @@ class SalaryController extends Controller
                 $request->user(), null, $existing ? 'updated' : 'created', 'employee_salary_rate', $rate->id,
                 $mode === 'daily'
                     ? "Daily fixed salary for {$employee->employee_code} set from {$month->format('M Y')} (Full day Rs {$rate->full_day_rate}, Half day Rs {$rate->half_day_rate})"
-                    : "Monthly salary for {$employee->employee_code} set from {$month->format('M Y')}",
+                    : ($mode === 'fixed'
+                        ? "Fixed salary for {$employee->employee_code} set from {$month->format('M Y')} (Rs {$rate->monthly_salary}, Full day Rs {$rate->full_day_rate}, Half day Rs {$rate->half_day_rate})"
+                        : "Monthly salary for {$employee->employee_code} set from {$month->format('M Y')}"),
                 ['old_monthly_salary' => $old, 'salary_mode' => $mode, 'monthly_salary' => $rate->monthly_salary, 'full_day_rate' => $rate->full_day_rate, 'half_day_rate' => $rate->half_day_rate, 'effective_month' => $month->format('Y-m')],
             );
 
