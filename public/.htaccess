@@ -26,7 +26,7 @@
 
     # Missing build assets must return a real 404, never the SPA HTML.
     # Otherwise browsers fail with a JavaScript MIME type error after a deploy.
-    RewriteCond %{REQUEST_URI} ^/build/ [NC]
+    RewriteCond %{REQUEST_URI} ^/(public/)?build/ [NC]
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ - [R=404,L]
 
