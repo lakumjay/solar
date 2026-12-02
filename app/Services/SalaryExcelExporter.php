@@ -23,7 +23,7 @@ class SalaryExcelExporter
         foreach ($report['rows'] as $item) {
             $attendance = $item['attendance'];
             $summary->fromArray([
-                $item['employee']['employee_code'], $item['employee']['name'], $item['configured'] ? $item['monthly_salary'] : 'Not configured',
+                $item['employee']['employee_code'], $item['employee']['name'], $item['configured'] ? (($item['salary_mode'] ?? 'monthly') === 'daily' ? 'Daily: Full Rs '.$item['full_day_rate'].' / Half Rs '.$item['half_day_rate'] : $item['monthly_salary']) : 'Not configured',
                 $item['scheduled_units'], $item['eligible_units'], $attendance['present'], $attendance['half_days'], $attendance['short_days'],
                 $attendance['absent'], $attendance['approved_leave'], $attendance['holidays'], $attendance['weekly_offs'],
                 $item['prorated_gross'], $item['leave_deduction'],
