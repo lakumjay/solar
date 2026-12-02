@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {ArrowRight, Calendar, CheckCircle2, Clock, FileSpreadsheet, FileText, HandCoins, History, IndianRupee, Layers, LayoutGrid, PencilLine, Plus, ReceiptIndianRupee, RotateCcw, Scale, Search, Sparkles, Split, Table, X, Zap} from 'lucide-react';
 import {api, getApiBaseUrl} from '../api';
 import {Empty, Field, Loading, Metric} from '../components/Common';
+import ReceiptPopup from '../components/ReceiptPopup';
 import {monthStart, today} from '../config';
 import {number, indianAmount, shortDate} from '../format';
 import { getLanguage, t } from '../utils/translations';
@@ -28,6 +29,7 @@ export default function ExpensesPage({currentUser}) {
     const [data, setData] = useState(null);
     const [expenseForm, setExpenseForm] = useState(null);
     const [settlement, setSettlement] = useState(null);
+    const [receiptUrl, setReceiptUrl] = useState(null);
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const [activeTab, setActiveTab] = useState('ledger'); // 'ledger' or 'settlements'
@@ -635,6 +637,7 @@ export default function ExpensesPage({currentUser}) {
                                                         entry={entry}
                                                         canManage={data.can_manage}
                                                         currentLang={currentLang}
+                                                        onReceipt={() => setReceiptUrl(entry.receipt_url)}
                                                         onEdit={() => setExpenseForm(entry)}
                                                         onCancel={() => action(entry, 'cancel')}
                                                         onReverse={() => action(entry, 'reverse')}
@@ -660,6 +663,7 @@ export default function ExpensesPage({currentUser}) {
                                                                 entry={entry}
                                                                 canManage={data.can_manage}
                                                                 currentLang={currentLang}
+                                                                onReceipt={() => setReceiptUrl(entry.receipt_url)}
                                                                 onEdit={() => setExpenseForm(entry)}
                                                                 onCancel={() => action(entry, 'cancel')}
                                                                 onReverse={() => action(entry, 'reverse')}
@@ -823,11 +827,15 @@ export default function ExpensesPage({currentUser}) {
                     onSaved={completed}
                 />
             )}
+
+            {receiptUrl && (
+                <ReceiptPopup url={receiptUrl} onClose={() => setReceiptUrl(null)}/>
+            )}
         </div>
     );
 }
 
-function ExpenseCard({entry, canManage, onEdit, onCancel, onReverse, currentLang = getLanguage()}) {
+function ExpenseCard({entry, canManage, onReceipt, onEdit, onCancel, onReverse, currentLang = getLanguage()}) {
     if (entry.type === 'settlement') {
         return (
             <div className="expense-entry-card settlement">
@@ -901,9 +909,9 @@ function ExpenseCard({entry, canManage, onEdit, onCancel, onReverse, currentLang
                 </i>
                 <div className="row-actions">
                     {entry.receipt_url && (
-                        <a className="link" href={entry.receipt_url} target="_blank" rel="noreferrer">
+                        <button type="button" className="link" onClick={onReceipt}>
                             <FileText size={14}/> Receipt
-                        </a>
+                        </button>
                     )}
                     {canManage && entry.editable && (
                         <>
@@ -920,7 +928,7 @@ function ExpenseCard({entry, canManage, onEdit, onCancel, onReverse, currentLang
     );
 }
 
-function LedgerRow({entry, canManage, onEdit, onCancel, onReverse, currentLang = getLanguage()}) {
+function LedgerRow({entry, canManage, onReceipt, onEdit, onCancel, onReverse, currentLang = getLanguage()}) {
     if (entry.type === 'settlement') {
         return (
             <tr>
@@ -999,9 +1007,9 @@ function LedgerRow({entry, canManage, onEdit, onCancel, onReverse, currentLang =
             <td>
                 <div className="row-actions">
                     {entry.receipt_url && (
-                        <a className="link" href={entry.receipt_url} target="_blank" rel="noreferrer">
+                        <button type="button" className="link" onClick={onReceipt}>
                             <FileText size={14}/> Receipt
-                        </a>
+                        </button>
                     )}
                     {canManage && entry.editable && (
                         <>
