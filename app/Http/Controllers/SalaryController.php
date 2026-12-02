@@ -66,7 +66,10 @@ class SalaryController extends Controller
         return $employee->salaryRates()->with('creator:id,name')->get()->map(fn (EmployeeSalaryRate $rate) => [
             'id' => $rate->id,
             'effective_month' => $rate->effective_month->format('Y-m'),
-            'monthly_salary' => (float) $rate->monthly_salary,
+            'salary_mode' => $rate->salary_mode ?: 'monthly',
+            'monthly_salary' => $rate->monthly_salary !== null ? (float) $rate->monthly_salary : null,
+            'full_day_rate' => $rate->full_day_rate !== null ? (float) $rate->full_day_rate : null,
+            'half_day_rate' => $rate->half_day_rate !== null ? (float) $rate->half_day_rate : null,
             'created_by' => $rate->creator?->name,
             'updated_at' => $rate->updated_at?->toIso8601String(),
         ])->values();
@@ -76,19 +79,25 @@ class SalaryController extends Controller
     {
         $this->requireSalaryAccess($request);
         $data = $request->validated();
+        $mode = $data['salary_mode'] ?? 'monthly';
         $month = $this->salaries->assertAllowedMonth($data['effective_month']);
-        $rate = DB::transaction(function () use ($request, $employee, $data, $month) {
+        $rate = DB::transaction(function () use ($request, $employee, $data, $mode, $month) {
             $existing = EmployeeSalaryRate::where('employee_id', $employee->id)
                 ->whereDate('effective_month', $month)->lockForUpdate()->first();
             $old = $existing?->monthly_salary;
+            $values = $mode === 'daily'
+                ? ['salary_mode' => 'daily', 'monthly_salary' => null, 'full_day_rate' => $data['full_day_rate'], 'half_day_rate' => $data['half_day_rate'], 'created_by' => $request->user()->id]
+                : ['salary_mode' => 'monthly', 'monthly_salary' => $data['monthly_salary'], 'full_day_rate' => null, 'half_day_rate' => null, 'created_by' => $request->user()->id];
             $rate = EmployeeSalaryRate::updateOrCreate(
                 ['employee_id' => $employee->id, 'effective_month' => $month->toDateString()],
-                ['monthly_salary' => $data['monthly_salary'], 'created_by' => $request->user()->id],
+                $values,
             );
             $this->activity->log(
                 $request->user(), null, $existing ? 'updated' : 'created', 'employee_salary_rate', $rate->id,
-                "Monthly salary for {$employee->employee_code} set from {$month->format('M Y')}",
-                ['old_monthly_salary' => $old, 'monthly_salary' => $rate->monthly_salary, 'effective_month' => $month->format('Y-m')],
+                $mode === 'daily'
+                    ? "Daily fixed salary for {$employee->employee_code} set from {$month->format('M Y')} (Full day Rs {$rate->full_day_rate}, Half day Rs {$rate->half_day_rate})"
+                    : "Monthly salary for {$employee->employee_code} set from {$month->format('M Y')}",
+                ['old_monthly_salary' => $old, 'salary_mode' => $mode, 'monthly_salary' => $rate->monthly_salary, 'full_day_rate' => $rate->full_day_rate, 'half_day_rate' => $rate->half_day_rate, 'effective_month' => $month->format('Y-m')],
             );
 
             return $rate;
@@ -97,7 +106,10 @@ class SalaryController extends Controller
         return response()->json([
             'id' => $rate->id,
             'effective_month' => $rate->effective_month->format('Y-m'),
-            'monthly_salary' => (float) $rate->monthly_salary,
+            'salary_mode' => $rate->salary_mode ?: 'monthly',
+            'monthly_salary' => $rate->monthly_salary !== null ? (float) $rate->monthly_salary : null,
+            'full_day_rate' => $rate->full_day_rate !== null ? (float) $rate->full_day_rate : null,
+            'half_day_rate' => $rate->half_day_rate !== null ? (float) $rate->half_day_rate : null,
         ], $rate->wasRecentlyCreated ? 201 : 200);
     }
 
@@ -214,7 +226,7 @@ class SalaryController extends Controller
     {
         $statement = $this->salaries->report($month, $employee)['rows'][0] ?? null;
         if (! $statement || ! $statement['configured']) {
-            throw ValidationException::withMessages(['employee_id' => 'Configure the employee monthly salary before adding adjustments.']);
+            throw ValidationException::withMessages(['employee_id' => 'Configure the employee salary rate before adding adjustments.']);
         }
         if ($type === 'deduction' && $amount > (float) $statement['final_payable']) {
             throw ValidationException::withMessages(['amount' => 'The deduction cannot make the final payable salary negative.']);
