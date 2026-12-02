@@ -21,7 +21,7 @@ export default function EmployeesPage({can, currentUser}) {
     const [saving, setSaving] = useState(false);
     const [salarySaving, setSalarySaving] = useState(false);
     const [salaryRates, setSalaryRates] = useState([]);
-    const [salaryForm, setSalaryForm] = useState({effective_month: currentMonth(), monthly_salary: ''});
+    const [salaryForm, setSalaryForm] = useState({effective_month: currentMonth(), salary_mode: 'monthly', monthly_salary: '', full_day_rate: '', half_day_rate: ''});
     const [salaryMessage, setSalaryMessage] = useState('');
     const [currentLang, setCurrentLang] = useState(() => getLanguage());
 
@@ -61,16 +61,32 @@ export default function EmployeesPage({can, currentUser}) {
         setShowPassword(false);
         setForm({...employee, password: '', shift_start: employee.shift_start?.slice(0, 5), shift_end: employee.shift_end?.slice(0, 5), weekly_offs: employee.weekly_offs ?? []});
         setSalaryMessage('');
-        setSalaryForm({effective_month: currentMonth(), monthly_salary: ''});
-        if (['super_admin', 'company_admin'].includes(currentUser?.role)) api(`employees/${employee.id}/salary-rates`).then(setSalaryRates).catch(error => setSalaryMessage(error.message));
+        setSalaryForm({effective_month: currentMonth(), salary_mode: 'monthly', monthly_salary: '', full_day_rate: '', half_day_rate: ''});
+        if (['super_admin', 'company_admin'].includes(currentUser?.role)) api(`employees/${employee.id}/salary-rates`).then(rates => {
+            setSalaryRates(rates);
+            const latest = [...(rates || [])].sort((a, b) => String(b.effective_month).localeCompare(String(a.effective_month)))[0];
+            if (latest) setSalaryForm({
+                effective_month: currentMonth(),
+                salary_mode: latest.salary_mode || 'monthly',
+                monthly_salary: latest.monthly_salary ?? '',
+                full_day_rate: latest.full_day_rate ?? '',
+                half_day_rate: latest.half_day_rate ?? ''
+            });
+        }).catch(error => setSalaryMessage(error.message));
     };
     const saveSalary = async () => {
         setSalaryMessage('');
         setSalarySaving(true);
         try {
-            await api(`employees/${form.id}/salary-rates`, {method: 'POST', body: JSON.stringify(salaryForm)});
+            const isDaily = salaryForm.salary_mode === 'daily';
+            const payload = isDaily
+                ? {effective_month: salaryForm.effective_month, salary_mode: 'daily', full_day_rate: salaryForm.full_day_rate, half_day_rate: salaryForm.half_day_rate}
+                : {effective_month: salaryForm.effective_month, salary_mode: 'monthly', monthly_salary: salaryForm.monthly_salary};
+            await api(`employees/${form.id}/salary-rates`, {method: 'POST', body: JSON.stringify(payload)});
             setSalaryRates(await api(`employees/${form.id}/salary-rates`));
-            setSalaryMessage(currentLang === 'en' ? 'Monthly salary saved successfully.' : 'માસિક પગાર સફળતાપૂર્વક સેવ થયો.');
+            setSalaryMessage(isDaily
+                ? (currentLang === 'en' ? 'Daily fixed salary rate saved successfully.' : 'રોજનો ફિક્સ રેટ સફળતાપૂર્વક સેવ થયો.')
+                : (currentLang === 'en' ? 'Monthly salary saved successfully.' : 'માસિક પગાર સફળતાપૂર્વક સેવ થયો.'));
         } catch (error) { setSalaryMessage(error.message); }
         finally { setSalarySaving(false); }
     };
@@ -150,7 +166,28 @@ export default function EmployeesPage({can, currentUser}) {
             }} disabled={!can('manage_employees')}/><span/> {currentLang === 'en' ? 'Employee active' : 'કર્મચારી સક્રિય (Active)'}</label><label className="toggle"><input type="checkbox" checked={Boolean(form.manager_attendance_only)} onChange={event => setForm({...form, manager_attendance_only: event.target.checked})} disabled={!can('manage_employees')}/><span/> {currentLang === 'en' ? 'Manager records attendance' : 'મેનેજર હાજરી પૂરે (Manager only)'}</label></div>
             {form.manager_attendance_only && <div className="info-banner"><b>{currentLang === 'en' ? 'Self attendance will be disabled.' : 'સેલ્ફ એટેન્ડન્સ બંધ રહેશે.'}</b> {currentLang === 'en' ? 'An authorized manager or admin must add this employee’s completed attendance.' : 'મેનેજર અથવા એડમિન દ્વારા હાજરી પૂરવામાં આવશે.'}</div>}
             <div className="weekday-picker"><b>{currentLang === 'en' ? 'Weekly offs' : 'સાપ્તાહિક રજા (Weekly offs)'}</b><small>{currentLang === 'en' ? 'Select only off days. Leave every day unselected when the employee works all seven days.' : 'માત્ર રજાના દિવસો પસંદ કરો. જો સાતેય દિવસ કામ હોય તો ખાલી રાખો.'}</small><div>{DAYS.map(([value, label]) => <label key={value}><input type="checkbox" checked={(form.weekly_offs || []).map(String).includes(value)} disabled={!can('manage_employees')} onChange={event => setForm({...form, weekly_offs: event.target.checked ? [...(form.weekly_offs || []), Number(value)] : (form.weekly_offs || []).filter(day => String(day) !== value)})}/><span>{label}</span></label>)}</div></div>
-            {['super_admin', 'company_admin'].includes(currentUser.role) && form.id && <section className="employee-salary-config"><div><span className="company-icon"><IndianRupee/></span><span><b>{currentLang === 'en' ? 'Monthly salary' : 'માસિક પગાર (Monthly salary)'}</b><small>{currentLang === 'en' ? 'Confidential · effective-dated salary history' : 'ગુપ્ત · માસિક પગાર દર'}</small></span></div><div className="form-grid two"><Field label={currentLang === 'en' ? 'Effective month' : 'કયા મહિનાથી અમલી'}><input type="month" max={currentMonth()} value={salaryForm.effective_month} onChange={event => setSalaryForm({...salaryForm, effective_month: event.target.value})}/></Field><Field label={currentLang === 'en' ? 'Full monthly salary (₹)' : 'પૂરો માસિક પગાર (₹)'}><input type="number" min="0.01" step="0.01" value={salaryForm.monthly_salary} onChange={event => setSalaryForm({...salaryForm, monthly_salary: event.target.value})}/></Field></div><button type="button" className="secondary" disabled={!salaryForm.monthly_salary || salarySaving} onClick={saveSalary}>{salarySaving ? (currentLang === 'en' ? 'Saving…' : 'સેવ થઈ રહ્યું છે…') : (currentLang === 'en' ? 'Save salary rate' : 'પગાર રેટ સેવ કરો')}</button>{salaryRates.length > 0 && <div className="salary-rate-history">{salaryRates.map(rate => <span key={rate.id}><b>₹{Number(rate.monthly_salary).toLocaleString('en-IN', {minimumFractionDigits: 2})}</b><small>From {rate.effective_month} · {rate.created_by || 'Super admin'}</small></span>)}</div>}{salaryMessage && <div className={salaryMessage.includes('successfully') ? 'success' : 'error'}>{salaryMessage}</div>}</section>}
+            {['super_admin', 'company_admin'].includes(currentUser.role) && form.id && <section className="employee-salary-config">
+                <div><span className="company-icon"><IndianRupee/></span><span><b>{currentLang === 'en' ? 'Salary rate' : 'પગાર રેટ (Salary rate)'}</b><small>{currentLang === 'en' ? 'Confidential · effective-dated salary history' : 'ગુપ્ત · પગાર દર'}</small></span></div>
+                <div style={{display: 'flex', gap: '6px', margin: '10px 0'}}>
+                    <button type="button" onClick={() => setSalaryForm({...salaryForm, salary_mode: 'monthly'})} style={{flex: 1, padding: '8px 6px', borderRadius: '10px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', border: salaryForm.salary_mode !== 'daily' ? '1.5px solid #16a34a' : '1px solid #cbd5e1', background: salaryForm.salary_mode !== 'daily' ? '#dcfce7' : '#f8fafc', color: salaryForm.salary_mode !== 'daily' ? '#166534' : '#475569'}}>📅 {currentLang === 'en' ? 'Monthly Salary' : 'માસિક પગાર'}</button>
+                    <button type="button" onClick={() => setSalaryForm({...salaryForm, salary_mode: 'daily'})} style={{flex: 1, padding: '8px 6px', borderRadius: '10px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', border: salaryForm.salary_mode === 'daily' ? '1.5px solid #16a34a' : '1px solid #cbd5e1', background: salaryForm.salary_mode === 'daily' ? '#dcfce7' : '#f8fafc', color: salaryForm.salary_mode === 'daily' ? '#166534' : '#475569'}}>☀️ {currentLang === 'en' ? 'Daily Fixed Rate' : 'રોજનો ફિક્સ રેટ'}</button>
+                </div>
+                <div className="form-grid two">
+                    <Field label={currentLang === 'en' ? 'Effective month' : 'કયા મહિનાથી અમલી'}><input type="month" max={currentMonth()} value={salaryForm.effective_month} onChange={event => setSalaryForm({...salaryForm, effective_month: event.target.value})}/></Field>
+                    {salaryForm.salary_mode === 'daily' ? (
+                        <Field label={currentLang === 'en' ? 'Full day rate (₹)' : 'આખા દિવસનો રેટ (₹)'}><input type="number" min="0.01" step="0.01" placeholder="500" value={salaryForm.full_day_rate} onChange={event => { const full = event.target.value; const autoHalf = salaryForm.half_day_rate === '' || salaryForm.half_day_rate === undefined; setSalaryForm({...salaryForm, full_day_rate: full, half_day_rate: autoHalf && parseFloat(full) > 0 ? String(parseFloat(full) / 2) : salaryForm.half_day_rate}); }}/></Field>
+                    ) : (
+                        <Field label={currentLang === 'en' ? 'Full monthly salary (₹)' : 'પૂરો માસિક પગાર (₹)'}><input type="number" min="0.01" step="0.01" value={salaryForm.monthly_salary} onChange={event => setSalaryForm({...salaryForm, monthly_salary: event.target.value})}/></Field>
+                    )}
+                </div>
+                {salaryForm.salary_mode === 'daily' && <div className="form-grid two" style={{marginTop: '8px'}}>
+                    <Field label={currentLang === 'en' ? 'Half day rate (₹)' : 'અડધા દિવસનો રેટ (₹)'}><input type="number" min="0" step="0.01" placeholder="250" value={salaryForm.half_day_rate} onChange={event => setSalaryForm({...salaryForm, half_day_rate: event.target.value})}/></Field>
+                    <div style={{display: 'flex', alignItems: 'center', fontSize: '11px', color: '#64748b', lineHeight: 1.5}}>{currentLang === 'en' ? 'Salary counts only for attended days. Leave and absent days earn nothing.' : 'કર્મચારી જેટલા દિવસ આવે તેટલા દિવસનો જ પગાર ગણાશે. રજા / ગેરહાજર દિવસનો પગાર નહીં મળે.'}</div>
+                </div>}
+                <button type="button" className="secondary" disabled={(salaryForm.salary_mode === 'daily' ? !salaryForm.full_day_rate : !salaryForm.monthly_salary) || salarySaving} onClick={saveSalary}>{salarySaving ? (currentLang === 'en' ? 'Saving…' : 'સેવ થઈ રહ્યું છે…') : (currentLang === 'en' ? 'Save salary rate' : 'પગાર રેટ સેવ કરો')}</button>
+                {salaryRates.length > 0 && <div className="salary-rate-history">{salaryRates.map(rate => <span key={rate.id}><b>{rate.salary_mode === 'daily' ? `Daily: Full ₹${Number(rate.full_day_rate || 0).toLocaleString('en-IN')} / Half ₹${Number(rate.half_day_rate || 0).toLocaleString('en-IN')}` : `₹${Number(rate.monthly_salary || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}`}</b><small>From {rate.effective_month} · {rate.created_by || 'Super admin'}</small></span>)}</div>}
+                {salaryMessage && <div className={(salaryMessage.includes('successfully') || salaryMessage.includes('સફળતાપૂર્વક')) ? 'success' : 'error'}>{salaryMessage}</div>}
+            </section>}
             {message && <div className={message.includes('successfully') ? 'success' : 'error'}>{message}</div>}{can('manage_employees') && <div className="form-actions"><span>{currentLang === 'en' ? 'Employee login is separate from company login.' : 'કર્મચારી લોગિન કંપની લોગિનથી અલગ છે.'}</span><button className="primary" disabled={saving}>{saving ? (currentLang === 'en' ? 'Saving employee…' : 'સેવ થઈ રહ્યું છે…') : (currentLang === 'en' ? 'Save employee' : 'કર્મચારી સેવ કરો')}</button></div>}
         </form> : <Empty title={currentLang === 'en' ? 'Select or add an employee' : 'કર્મચારી પસંદ કરો અથવા નવો ઉમેરો'} detail={currentLang === 'en' ? 'Employees are common to all companies and have their own attendance login.' : 'કર્મચારીઓ તમામ કંપનીઓ માટે કોમન છે અને પોતાનું લોગિન ધરાવે છે.'}/>}</div>
     </div>;
