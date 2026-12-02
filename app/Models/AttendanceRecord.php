@@ -11,7 +11,7 @@ class AttendanceRecord extends Model
     protected $fillable = [
         'employee_id', 'attendance_date', 'clock_in_at', 'clock_in_latitude', 'clock_in_longitude', 'clock_in_accuracy',
         'selfie_path', 'entry_source', 'recorded_by', 'entry_reason', 'clock_out_at', 'clock_out_submitted_at', 'clock_out_latitude', 'clock_out_longitude', 'clock_out_accuracy', 'work_done',
-        'learned', 'status', 'work_minutes', 'break_minutes', 'is_late', 'is_early_out', 'overtime_minutes', 'manual_correction',
+        'learned', 'status', 'half_day_part', 'work_minutes', 'break_minutes', 'is_late', 'is_early_out', 'overtime_minutes', 'manual_correction',
         'correction_reason', 'corrected_by', 'corrected_at',
     ];
 
