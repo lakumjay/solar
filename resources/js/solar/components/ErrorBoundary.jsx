@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { getLanguage } from '../utils/translations';
+import { isChunkLoadError, reloadOnceForChunkError } from '../utils/chunkRecovery';
 
 export default class ErrorBoundary extends React.Component {
     constructor(props) {
@@ -14,6 +15,8 @@ export default class ErrorBoundary extends React.Component {
 
     componentDidCatch(error, errorInfo) {
         console.error('SolarFlow Uncaught App Error:', error, errorInfo);
+        // Stale chunk after a deploy: reload once to fetch fresh files instead of showing this screen.
+        if (isChunkLoadError(error)) reloadOnceForChunkError();
         this.setState({ errorInfo });
     }
 
