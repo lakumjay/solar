@@ -286,6 +286,7 @@ export default function AttendancePage({canCorrect, canRecord}) {
     const [showLiveMaps, setShowLiveMaps] = useState(true);
     const [quickSelectEmpId, setQuickSelectEmpId] = useState(null);
     const [quickDayType, setQuickDayType] = useState('full_day');
+    const [quickHalfPart, setQuickHalfPart] = useState('first_half'); // 'first_half' (morning) or 'second_half' (afternoon)
     const [savingQuickEmpId, setSavingQuickEmpId] = useState(null);
 
     useEffect(() => {
@@ -328,10 +329,11 @@ export default function AttendancePage({canCorrect, canRecord}) {
                     employee_id: Number(emp.id),
                     attendance_date: targetDate,
                     day_type: chosenDayType,
+                    half_day_part: chosenDayType === 'half_day' ? quickHalfPart : null,
                     entry_reason: chosenDayType === 'absent'
                         ? 'Superadmin marked absent (પ્લાન્ટ પર ગેરહાજર)'
                         : (chosenDayType === 'half_day'
-                            ? 'Half Day confirmed via Quick Attendance Checklist'
+                            ? `Half Day (${quickHalfPart === 'second_half' ? 'Second Half, afternoon' : 'First Half, morning'}) confirmed via Quick Attendance Checklist`
                             : 'Full Day confirmed via Quick Attendance Checklist')
                 })
             });
@@ -1296,6 +1298,12 @@ export default function AttendancePage({canCorrect, canRecord}) {
                             // Admin can still click and change it if the employee actually comes that day.
                             const isOnApprovedLeave = !attRow && empApprovedLeave?.day_part === 'full_day';
                             const isHalfDayApprovedLeave = !attRow && empApprovedLeave && empApprovedLeave.day_part !== 'full_day';
+                            // Default half for a half-day mark: existing record's half, else the half opposite
+                            // to an approved half-day leave (leave in first half = worked second half).
+                            const defaultHalfPart = attRow?.half_day_part || (isHalfDayApprovedLeave ? (empApprovedLeave.day_part === 'first_half' ? 'second_half' : 'first_half') : 'first_half');
+                            const halfPartLabel = attRow?.half_day_part === 'second_half'
+                                ? (currentLang === 'en' ? ' (Second)' : ' (બીજો)')
+                                : (attRow?.half_day_part === 'first_half' ? (currentLang === 'en' ? ' (First)' : ' (પહેલો)') : '');
 
                             return (
                                 <div
@@ -1325,6 +1333,7 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                                 } else {
                                                     setQuickSelectEmpId(emp.id);
                                                     setQuickDayType(isAbsent || isOnApprovedLeave ? 'absent' : (isHalfDay || isHalfDayApprovedLeave ? 'half_day' : 'full_day'));
+                                                    setQuickHalfPart(defaultHalfPart);
                                                 }
                                             }}
                                             style={{
@@ -1431,6 +1440,7 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                                 onClick={() => {
                                                     setQuickSelectEmpId(isSelectedForConfirm ? null : emp.id);
                                                     setQuickDayType(isAbsent || isOnApprovedLeave ? 'absent' : (isHalfDay ? 'half_day' : 'full_day'));
+                                                    setQuickHalfPart(defaultHalfPart);
                                                 }}
                                                 style={{
                                                     fontSize: '10.5px',
@@ -1450,7 +1460,7 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                                     : (isOnApprovedLeave
                                                         ? (currentLang === 'en' ? '🌴 Absent (Approved Leave)' : '🌴 Absent (રજા મંજૂર)')
                                                         : (isHalfDay
-                                                            ? (currentLang === 'en' ? '🌗 Half Day' : '🌗 Half Day (અડધો દિવસ)')
+                                                            ? (currentLang === 'en' ? `🌗 Half Day${halfPartLabel}` : `🌗 Half Day (અડધો દિવસ)${halfPartLabel}`)
                                                             : (currentLang === 'en' ? '✅ Full Day' : '✅ Full Day (આખો દિવસ)')))}
                                             </span>
                                         ) : (
@@ -1459,6 +1469,7 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                                 onClick={() => {
                                                     setQuickSelectEmpId(isSelectedForConfirm ? null : emp.id);
                                                     setQuickDayType(isHalfDayApprovedLeave ? 'half_day' : 'full_day');
+                                                    setQuickHalfPart(defaultHalfPart);
                                                 }}
                                                 style={{
                                                     fontSize: '10.5px',
@@ -1542,6 +1553,44 @@ export default function AttendancePage({canCorrect, canRecord}) {
                                                     ❌ {currentLang === 'en' ? 'Absent' : 'Absent (ગેરહાજર)'}
                                                 </button>
                                             </div>
+                                            {quickDayType === 'half_day' && (
+                                                <div style={{display: 'flex', gap: '5px', flexBasis: '100%', order: 3}}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setQuickHalfPart('first_half')}
+                                                        style={{
+                                                            flex: 1,
+                                                            padding: '5px 4px',
+                                                            borderRadius: '8px',
+                                                            fontSize: '10px',
+                                                            fontWeight: 800,
+                                                            cursor: 'pointer',
+                                                            border: quickHalfPart === 'first_half' ? '1.5px solid #d97706' : '1px solid #cbd5e1',
+                                                            background: quickHalfPart === 'first_half' ? '#fef3c7' : '#f8fafc',
+                                                            color: quickHalfPart === 'first_half' ? '#92400e' : '#475569'
+                                                        }}
+                                                    >
+                                                        🌅 {currentLang === 'en' ? 'First Half (Morning)' : 'First Half (સવારનો)'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setQuickHalfPart('second_half')}
+                                                        style={{
+                                                            flex: 1,
+                                                            padding: '5px 4px',
+                                                            borderRadius: '8px',
+                                                            fontSize: '10px',
+                                                            fontWeight: 800,
+                                                            cursor: 'pointer',
+                                                            border: quickHalfPart === 'second_half' ? '1.5px solid #d97706' : '1px solid #cbd5e1',
+                                                            background: quickHalfPart === 'second_half' ? '#fef3c7' : '#f8fafc',
+                                                            color: quickHalfPart === 'second_half' ? '#92400e' : '#475569'
+                                                        }}
+                                                    >
+                                                        🌇 {currentLang === 'en' ? 'Second Half (Afternoon)' : 'Second Half (બપોર પછીનો)'}
+                                                    </button>
+                                                </div>
+                                            )}
                                             <button
                                                 type="button"
                                                 disabled={isSavingThis}
