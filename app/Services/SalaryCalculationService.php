@@ -108,7 +108,10 @@ class SalaryCalculationService
         ?array $attendance,
     ): array {
         $rate = $employee->salaryRates->sortByDesc('effective_month')->first();
-        $monthlyCents = $rate ? $this->toCents($rate->monthly_salary) : 0;
+        $isDailyMode = ($rate?->salary_mode ?? 'monthly') === 'daily';
+        $monthlyCents = $rate ? $this->toCents((float) ($rate->monthly_salary ?? 0)) : 0;
+        $fullDayRateCents = $rate ? $this->toCents((float) ($rate->full_day_rate ?? 0)) : 0;
+        $halfDayRateCents = $rate ? $this->toCents((float) ($rate->half_day_rate ?? 0)) : 0;
         $scheduledHalfUnits = 0;
         $eligibleHalfUnits = 0;
         $leaveHalfUnits = 0;
@@ -159,6 +162,7 @@ class SalaryCalculationService
                 'absent_units' => $dayAbsentUnits,
                 'half_day_cut_units' => $dayHalfCutUnits,
                 'leave_part' => $leave?->day_part,
+                'half_day_part' => $attendanceDay['half_day_part'] ?? null,
                 'holiday' => $holiday?->name,
                 'holiday_type' => $holiday?->type,
                 'weekly_off' => $weeklyOff,
@@ -187,6 +191,19 @@ class SalaryCalculationService
             : 0;
         $totalAttendanceDeductionCents = $leaveCents + $absentCents + $halfDayCents;
 
+        // Daily fixed-rate mode: salary is earned only for attended days.
+        // Full present day = full_day_rate, half/short day = half_day_rate.
+        // Leave, absent, holidays and weekly offs simply earn nothing (no cuts).
+        $fullDaysCount = (float) ($summary['present'] ?? 0);
+        $halfDaysCount = (int) ($summary['half_days'] ?? 0) + (int) ($summary['short_days'] ?? 0);
+        if ($isDailyMode) {
+            $grossCents = (int) round($fullDaysCount * $fullDayRateCents, 0, PHP_ROUND_HALF_UP) + $halfDaysCount * $halfDayRateCents;
+            $leaveCents = 0;
+            $absentCents = 0;
+            $halfDayCents = 0;
+            $totalAttendanceDeductionCents = 0;
+        }
+
         $activeAdjustments = $adjustments->whereNull('cancelled_at');
         $additionCents = $activeAdjustments->where('type', 'addition')->sum(fn (SalaryAdjustment $item) => $this->toCents($item->amount));
         $deductionCents = $activeAdjustments->where('type', 'deduction')->sum(fn (SalaryAdjustment $item) => $this->toCents($item->amount)) + $urgentBreakDeductionCents;
@@ -201,24 +218,31 @@ class SalaryCalculationService
                 'joining_date' => $employee->joining_date?->toDateString(),
             ],
             'configured' => (bool) $rate,
+            'salary_mode' => $isDailyMode ? 'daily' : 'monthly',
+            'full_day_rate' => $this->money($fullDayRateCents),
+            'half_day_rate' => $this->money($halfDayRateCents),
+            'full_days_count' => $fullDaysCount,
             'rate' => $rate ? [
                 'id' => $rate->id,
                 'effective_month' => $rate->effective_month->format('Y-m'),
+                'salary_mode' => $isDailyMode ? 'daily' : 'monthly',
                 'monthly_salary' => $this->money($monthlyCents),
+                'full_day_rate' => $this->money($fullDayRateCents),
+                'half_day_rate' => $this->money($halfDayRateCents),
                 'created_by' => $rate->creator?->name,
             ] : null,
             'monthly_salary' => $this->money($monthlyCents),
             'scheduled_units' => $scheduledHalfUnits / 2,
             'eligible_units' => $eligibleHalfUnits / 2,
             'leave_units' => $leaveHalfUnits / 2,
-            'daily_rate' => $scheduledHalfUnits ? $this->money((int) round($monthlyCents * 2 / $scheduledHalfUnits)) : 0.00,
+            'daily_rate' => $isDailyMode ? $this->money($fullDayRateCents) : ($scheduledHalfUnits ? $this->money((int) round($monthlyCents * 2 / $scheduledHalfUnits)) : 0.00),
             'prorated_gross' => $this->money($grossCents),
             'leave_deduction' => $this->money($leaveCents),
             'absent_deduction' => $this->money($absentCents),
             'half_day_deduction' => $this->money($halfDayCents),
             'total_attendance_deduction' => $this->money($totalAttendanceDeductionCents),
             'absent_days' => $absentHalfUnits / 2,
-            'half_days_count' => $halfDayDeductionHalfUnits,
+            'half_days_count' => $isDailyMode ? $halfDaysCount : $halfDayDeductionHalfUnits,
             'additions' => $this->money($additionCents),
             'deductions' => $this->money($deductionCents),
             'final_payable' => $this->money($finalCents),
