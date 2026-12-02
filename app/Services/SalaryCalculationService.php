@@ -108,7 +108,9 @@ class SalaryCalculationService
         ?array $attendance,
     ): array {
         $rate = $employee->salaryRates->sortByDesc('effective_month')->first();
-        $isDailyMode = ($rate?->salary_mode ?? 'monthly') === 'daily';
+        $salaryMode = $rate?->salary_mode ?? 'monthly';
+        $isDailyMode = $salaryMode === 'daily';
+        $isFixedMode = $salaryMode === 'fixed';
         $monthlyCents = $rate ? $this->toCents((float) ($rate->monthly_salary ?? 0)) : 0;
         $fullDayRateCents = $rate ? $this->toCents((float) ($rate->full_day_rate ?? 0)) : 0;
         $halfDayRateCents = $rate ? $this->toCents((float) ($rate->half_day_rate ?? 0)) : 0;
@@ -204,6 +206,16 @@ class SalaryCalculationService
             $totalAttendanceDeductionCents = 0;
         }
 
+        // Fixed salary with day-wise counting: base is the fixed monthly amount
+        // (prorated only for joining date), and cuts use the fixed day rates:
+        // absent/leave day = full day rate, half day = full rate minus half rate.
+        if ($isFixedMode) {
+            $leaveCents = (int) round($leaveHalfUnits / 2 * $fullDayRateCents, 0, PHP_ROUND_HALF_UP);
+            $absentCents = (int) round($absentHalfUnits / 2 * $fullDayRateCents, 0, PHP_ROUND_HALF_UP);
+            $halfDayCents = $halfDayDeductionHalfUnits * max(0, $fullDayRateCents - $halfDayRateCents);
+            $totalAttendanceDeductionCents = $leaveCents + $absentCents + $halfDayCents;
+        }
+
         $activeAdjustments = $adjustments->whereNull('cancelled_at');
         $additionCents = $activeAdjustments->where('type', 'addition')->sum(fn (SalaryAdjustment $item) => $this->toCents($item->amount));
         $deductionCents = $activeAdjustments->where('type', 'deduction')->sum(fn (SalaryAdjustment $item) => $this->toCents($item->amount)) + $urgentBreakDeductionCents;
@@ -218,14 +230,14 @@ class SalaryCalculationService
                 'joining_date' => $employee->joining_date?->toDateString(),
             ],
             'configured' => (bool) $rate,
-            'salary_mode' => $isDailyMode ? 'daily' : 'monthly',
+            'salary_mode' => $isDailyMode ? 'daily' : ($isFixedMode ? 'fixed' : 'monthly'),
             'full_day_rate' => $this->money($fullDayRateCents),
             'half_day_rate' => $this->money($halfDayRateCents),
             'full_days_count' => $fullDaysCount,
             'rate' => $rate ? [
                 'id' => $rate->id,
                 'effective_month' => $rate->effective_month->format('Y-m'),
-                'salary_mode' => $isDailyMode ? 'daily' : 'monthly',
+                'salary_mode' => $isDailyMode ? 'daily' : ($isFixedMode ? 'fixed' : 'monthly'),
                 'monthly_salary' => $this->money($monthlyCents),
                 'full_day_rate' => $this->money($fullDayRateCents),
                 'half_day_rate' => $this->money($halfDayRateCents),
@@ -235,7 +247,7 @@ class SalaryCalculationService
             'scheduled_units' => $scheduledHalfUnits / 2,
             'eligible_units' => $eligibleHalfUnits / 2,
             'leave_units' => $leaveHalfUnits / 2,
-            'daily_rate' => $isDailyMode ? $this->money($fullDayRateCents) : ($scheduledHalfUnits ? $this->money((int) round($monthlyCents * 2 / $scheduledHalfUnits)) : 0.00),
+            'daily_rate' => ($isDailyMode || $isFixedMode) ? $this->money($fullDayRateCents) : ($scheduledHalfUnits ? $this->money((int) round($monthlyCents * 2 / $scheduledHalfUnits)) : 0.00),
             'prorated_gross' => $this->money($grossCents),
             'leave_deduction' => $this->money($leaveCents),
             'absent_deduction' => $this->money($absentCents),
