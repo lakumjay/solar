@@ -17,6 +17,7 @@ import {
     ReceiptIndianRupee,
     Sparkles,
     Table,
+    Trash2,
     TrendingDown,
     TrendingUp,
     User,
@@ -615,7 +616,9 @@ function SalaryDetails({row, onClose, onCorrect, onWaiveBreak}) {
                                 {item.cancelled && <em>Cancelled by {item.cancelled_by || item.canceller || 'Super admin'} · {item.cancellation_reason}</em>}
                             </span>
                             {!item.cancelled && (
-                                <button className="link" onClick={() => onCorrect(item)}>Correct / cancel</button>
+                                <button className="link" style={{color: '#b91c1c', display: 'inline-flex', alignItems: 'center', gap: '4px'}} onClick={() => onCorrect(item)}>
+                                    <Trash2 size={13}/> {getLanguage() === 'gu' ? 'કાઢો (Remove)' : 'Remove'}
+                                </button>
                             )}
                         </div>
                     ))}
@@ -1609,7 +1612,7 @@ function CorrectionForm({form, setForm, onClose, onSaved}) {
                         </div>
                         <div>
                             <h2 className="modern-modal-title">
-                                {getLanguage() === 'gu' ? 'પગાર એડજસ્ટમેન્ટ સુધારો / રદ કરો' : 'Correct Salary Adjustment'}
+                                {getLanguage() === 'gu' ? 'એન્ટ્રી કાઢો / સુધારો' : 'Remove / Correct Entry'}
                             </h2>
                             <div className="modern-modal-subpills">
                                 <span className="modern-modal-pill">
@@ -1715,7 +1718,7 @@ function CorrectionForm({form, setForm, onClose, onSaved}) {
                         {getLanguage() === 'gu' ? 'રદ કરો' : 'Cancel'}
                     </button>
                     <button type="submit" className="btn-submit-action deduction" disabled={busy || !form.correction_reason?.trim()}>
-                        {busy ? (getLanguage() === 'gu' ? 'સેવ થાય છે…' : 'Saving…') : form.replace ? (getLanguage() === 'gu' ? 'બદલો અને સેવ કરો' : 'Cancel and replace') : (getLanguage() === 'gu' ? 'એડજસ્ટમેન્ટ રદ કરો' : 'Cancel adjustment')}
+                        {busy ? (getLanguage() === 'gu' ? 'સેવ થાય છે…' : 'Saving…') : form.replace ? (getLanguage() === 'gu' ? 'બદલો અને સેવ કરો' : 'Remove and replace') : (getLanguage() === 'gu' ? 'એન્ટ્રી કાઢો' : 'Remove entry')}
                     </button>
                 </div>
             </form>
