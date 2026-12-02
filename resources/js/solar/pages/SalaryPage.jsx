@@ -165,7 +165,7 @@ export default function SalaryPage() {
                                             ) : (row.salary_mode === 'fixed' ? (
                                                 <span>Fixed Salary: <b>{rupees(row.monthly_salary)}</b> · Full {rupees(row.full_day_rate)} · Half {rupees(row.half_day_rate)}</span>
                                             ) : (
-                                                <span>Base Rate: <b>{row.configured ? rupees(row.monthly_salary) : 'Not configured'}</b></span>
+                                                <span>{getLanguage() === 'gu' ? 'પગાર' : 'Salary'}: <b>{row.configured ? rupees(row.monthly_salary) : 'Not configured'}</b></span>
                                             ))}
                                             {row.configured && <small>Effective {row.rate.effective_month}</small>}
                                         </div>
@@ -173,54 +173,54 @@ export default function SalaryPage() {
                                         {row.salary_mode === 'daily' ? (
                                             <div className="salary-emp-chips-grid">
                                                 <div className="salary-chip">
-                                                    <small>Full Days</small>
-                                                    <b>{number(row.full_days_count)}</b>
+                                                    <small>{getLanguage() === 'gu' ? 'આખા દિવસ આવ્યા' : 'Full days present'}</small>
+                                                    <b>{number(row.full_days_count)} {getLanguage() === 'gu' ? 'દિવસ' : 'days'}</b>
                                                 </div>
                                                 <div className="salary-chip">
-                                                    <small>Half Days</small>
-                                                    <b>{number(row.half_days_count)}</b>
+                                                    <small>{getLanguage() === 'gu' ? 'અડધા દિવસ આવ્યા' : 'Half days present'}</small>
+                                                    <b>{number(row.half_days_count)} {getLanguage() === 'gu' ? 'દિવસ' : 'days'}</b>
                                                 </div>
                                                 <div className="salary-chip">
-                                                    <small>Attendance</small>
-                                                    <b>P {number(row.attendance.present)} · A {number(row.attendance.absent)}</b>
+                                                    <small>{getLanguage() === 'gu' ? 'નથી આવ્યા (ગેરહાજર)' : 'Absent days'}</small>
+                                                    <b>{number(row.attendance.absent)} {getLanguage() === 'gu' ? 'દિવસ' : 'days'}</b>
                                                 </div>
                                                 <div className="salary-chip">
-                                                    <small>Earned (Days × Rate)</small>
+                                                    <small>{getLanguage() === 'gu' ? 'કમાણી (દિવસ × રેટ)' : 'Earned (days × rate)'}</small>
                                                     <b>{rupees(row.prorated_gross)}</b>
                                                 </div>
                                                 <div className="salary-chip danger">
-                                                    <small>Deductions</small>
+                                                    <small>{getLanguage() === 'gu' ? 'કપાત' : 'Cut'}</small>
                                                     <b>− {rupees(row.deductions)}</b>
                                                 </div>
                                                 <div className="salary-chip positive">
-                                                    <small>Extra Work (+)</small>
+                                                    <small>{getLanguage() === 'gu' ? 'વધારાનું કામ (+)' : 'Extra work (+)'}</small>
                                                     <b>+ {rupees(row.additions)}</b>
                                                 </div>
                                             </div>
                                         ) : (
                                             <div className="salary-emp-chips-grid">
                                                 <div className="salary-chip">
-                                                    <small>Work Days / Units</small>
-                                                    <b>{number(row.eligible_units)} / {number(row.scheduled_units)}</b>
+                                                    <small>{getLanguage() === 'gu' ? 'હાજર દિવસ' : 'Present days'}</small>
+                                                    <b>{number(row.attendance.present)} {getLanguage() === 'gu' ? 'દિવસ' : 'days'}</b>
                                                 </div>
                                                 <div className="salary-chip">
-                                                    <small>Attendance</small>
-                                                    <b>P {number(row.attendance.present)} · A {number(row.attendance.absent)}</b>
+                                                    <small>{getLanguage() === 'gu' ? 'અડધા દિવસ' : 'Half days'}</small>
+                                                    <b>{number(row.half_days_count)} {getLanguage() === 'gu' ? 'દિવસ' : 'days'}</b>
                                                 </div>
                                                 <div className="salary-chip">
-                                                    <small>Leave ({row.attendance.approved_leave} app)</small>
-                                                    <b>{number(row.leave_units)} units</b>
+                                                    <small>{getLanguage() === 'gu' ? 'નથી આવ્યા (ગેરહાજર)' : 'Absent days'}</small>
+                                                    <b>{number(row.attendance.absent)} {getLanguage() === 'gu' ? 'દિવસ' : 'days'}</b>
                                                 </div>
                                                 <div className="salary-chip">
-                                                    <small>Prorated Gross</small>
-                                                    <b>{rupees(row.prorated_gross)}</b>
+                                                    <small>{getLanguage() === 'gu' ? 'રજા' : 'Leave days'}</small>
+                                                    <b>{number(row.attendance.approved_leave)} {getLanguage() === 'gu' ? 'દિવસ' : 'days'}</b>
                                                 </div>
                                                 <div className="salary-chip danger">
-                                                    <small>Attendance / Leave Cut</small>
+                                                    <small>{getLanguage() === 'gu' ? 'ન આવવા પર કપાત' : 'Cut for absent / leave'}</small>
                                                     <b>− {rupees(row.total_attendance_deduction ?? row.leave_deduction)}</b>
                                                 </div>
                                                 <div className="salary-chip positive">
-                                                    <small>Extra Work (+)</small>
+                                                    <small>{getLanguage() === 'gu' ? 'વધારાનું કામ (+)' : 'Extra work (+)'}</small>
                                                     <b>+ {rupees(row.additions)}</b>
                                                 </div>
                                             </div>
@@ -292,11 +292,11 @@ export default function SalaryPage() {
                                         <tr>
                                             <th>Employee</th>
                                             <th>Monthly salary</th>
-                                            <th>Work units</th>
-                                            <th>Attendance</th>
+                                            <th>Days</th>
+                                            <th>Present / Absent</th>
                                             <th>Leave / Absent</th>
-                                            <th>Prorated gross</th>
-                                            <th>Attendance Cut</th>
+                                            <th>Earned</th>
+                                            <th>Cut</th>
                                             <th>Extra / Adjustments</th>
                                             <th>Final payable</th>
                                             <th/>
@@ -331,7 +331,7 @@ export default function SalaryPage() {
                                                         <i className="status warning">Not configured</i>
                                                     )}
                                                 </td>
-                                                <td>{number(row.eligible_units)} / {number(row.scheduled_units)}</td>
+                                                <td>{number(row.eligible_units / 2)} / {number(row.scheduled_units / 2)} days</td>
                                                 <td>
                                                     <span className="salary-mini-stats">
                                                         P {number(row.attendance.present)} · A {number(row.attendance.absent)}
