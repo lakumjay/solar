@@ -162,9 +162,11 @@ export default function SalaryPage() {
                                         <div className="salary-emp-base-row">
                                             {row.salary_mode === 'daily' ? (
                                                 <span>Daily Rate: <b>Full {rupees(row.full_day_rate)} · Half {rupees(row.half_day_rate)}</b></span>
+                                            ) : (row.salary_mode === 'fixed' ? (
+                                                <span>Fixed Salary: <b>{rupees(row.monthly_salary)}</b> · Full {rupees(row.full_day_rate)} · Half {rupees(row.half_day_rate)}</span>
                                             ) : (
                                                 <span>Base Rate: <b>{row.configured ? rupees(row.monthly_salary) : 'Not configured'}</b></span>
-                                            )}
+                                            ))}
                                             {row.configured && <small>Effective {row.rate.effective_month}</small>}
                                         </div>
 
@@ -241,8 +243,8 @@ export default function SalaryPage() {
                                                     effective_month: month,
                                                     salary_mode: row.salary_mode || 'monthly',
                                                     monthly_salary: row.configured && row.salary_mode !== 'daily' ? row.monthly_salary : '',
-                                                    full_day_rate: row.configured && row.salary_mode === 'daily' ? row.full_day_rate : '',
-                                                    half_day_rate: row.configured && row.salary_mode === 'daily' ? row.half_day_rate : ''
+                                                    full_day_rate: row.configured && row.salary_mode !== 'monthly' ? row.full_day_rate : '',
+                                                    half_day_rate: row.configured && row.salary_mode !== 'monthly' ? row.half_day_rate : ''
                                                 })}
                                             >
                                                 <PencilLine size={13}/>
@@ -314,12 +316,17 @@ export default function SalaryPage() {
                                                                 <b>{rupees(row.full_day_rate)}/day</b>
                                                                 <small>Half {rupees(row.half_day_rate)} · From {row.rate.effective_month}</small>
                                                             </>
+                                                        ) : (row.salary_mode === 'fixed' ? (
+                                                            <>
+                                                                <b>{rupees(row.monthly_salary)}</b>
+                                                                <small>Fixed · Full {rupees(row.full_day_rate)} · Half {rupees(row.half_day_rate)} · From {row.rate.effective_month}</small>
+                                                            </>
                                                         ) : (
                                                             <>
                                                                 <b>{rupees(row.monthly_salary)}</b>
                                                                 <small>From {row.rate.effective_month}</small>
                                                             </>
-                                                        )
+                                                        ))
                                                     ) : (
                                                         <i className="status warning">Not configured</i>
                                                     )}
@@ -352,8 +359,8 @@ export default function SalaryPage() {
                                                             effective_month: month,
                                                             salary_mode: row.salary_mode || 'monthly',
                                                             monthly_salary: row.configured && row.salary_mode !== 'daily' ? row.monthly_salary : '',
-                                                            full_day_rate: row.configured && row.salary_mode === 'daily' ? row.full_day_rate : '',
-                                                            half_day_rate: row.configured && row.salary_mode === 'daily' ? row.half_day_rate : ''
+                                                            full_day_rate: row.configured && row.salary_mode !== 'monthly' ? row.full_day_rate : '',
+                                                            half_day_rate: row.configured && row.salary_mode !== 'monthly' ? row.half_day_rate : ''
                                                         })}>
                                                             <PencilLine size={14}/> Salary
                                                         </button>
@@ -776,7 +783,7 @@ function SalaryReceiptModal({row, month, onClose}) {
 <h1>${esc(company.name)}</h1><h2>Salary Receipt · ${esc(monthLabel)}</h2>
 <table>
 <tr><td>Employee</td><td style="text-align:right;"><b>${esc(row.employee.name)}</b> (${esc(row.employee.employee_code)})</td></tr>
-<tr><td>Salary type</td><td style="text-align:right;">${isDaily ? `Daily Fixed (Full ${esc(money(row.full_day_rate))} / Half ${esc(money(row.half_day_rate))})` : `Monthly ${esc(money(row.monthly_salary))}`}</td></tr>
+<tr><td>Salary type</td><td style="text-align:right;">${isDaily ? `Daily Fixed (Full ${esc(money(row.full_day_rate))} / Half ${esc(money(row.half_day_rate))})` : (row.salary_mode === 'fixed' ? `Fixed Salary ${esc(money(row.monthly_salary))} (Full ${esc(money(row.full_day_rate))} / Half ${esc(money(row.half_day_rate))})` : `Monthly ${esc(money(row.monthly_salary))}`)}</td></tr>
 <tr><td>Attendance</td><td style="text-align:right;">Present ${esc(number(row.attendance.present))} · Half ${esc(row.attendance.half_days + row.attendance.short_days)} · Absent ${esc(number(row.attendance.absent))} · Leave ${esc(number(row.attendance.approved_leave))}</td></tr>
 <tr><td>Receipt date</td><td style="text-align:right;">${esc(todayLabel)}</td></tr>
 ${section('Earnings')}
@@ -845,7 +852,7 @@ ${cancelledList.length ? section('Cancelled entries (not counted)') + cancelledL
                     <div style={{fontSize: '17px', fontWeight: 800}}>{company ? company.name : (gu ? 'કંપની પસંદ કરો' : 'Select company')}</div>
                     <div style={{color: '#475569', marginBottom: '8px'}}>Salary Receipt · {monthLabel} · {todayLabel}</div>
                     {lineRow('Employee', `${row.employee.name} (${row.employee.employee_code})`)}
-                    {lineRow('Salary type', isDaily ? `Daily Fixed (Full ${money(row.full_day_rate)} / Half ${money(row.half_day_rate)})` : `Monthly ${money(row.monthly_salary)}`)}
+                    {lineRow('Salary type', isDaily ? `Daily Fixed (Full ${money(row.full_day_rate)} / Half ${money(row.half_day_rate)})` : (row.salary_mode === 'fixed' ? `Fixed Salary ${money(row.monthly_salary)} (Full ${money(row.full_day_rate)} / Half ${money(row.half_day_rate)})` : `Monthly ${money(row.monthly_salary)}`))}
                     {lineRow('Attendance', `P ${number(row.attendance.present)} · Half ${row.attendance.half_days + row.attendance.short_days} · A ${number(row.attendance.absent)} · Leave ${number(row.attendance.approved_leave)}`)}
                     {sectionTitle('Earnings')}
                     {earningLines.map(([label, amount], i) => <React.Fragment key={i}>{lineRow(label, money(amount))}</React.Fragment>)}
@@ -889,6 +896,7 @@ function RateForm({form, setForm, onClose, onSaved}) {
 
     const mode = form.salary_mode || 'monthly';
     const isDaily = mode === 'daily';
+    const isFixed = mode === 'fixed';
 
     const save = async event => {
         event.preventDefault();
@@ -897,9 +905,11 @@ function RateForm({form, setForm, onClose, onSaved}) {
         try {
             const payload = isDaily
                 ? {effective_month: form.effective_month, salary_mode: 'daily', full_day_rate: form.full_day_rate, half_day_rate: form.half_day_rate}
-                : {effective_month: form.effective_month, salary_mode: 'monthly', monthly_salary: form.monthly_salary};
+                : (isFixed
+                    ? {effective_month: form.effective_month, salary_mode: 'fixed', monthly_salary: form.monthly_salary, full_day_rate: form.full_day_rate, half_day_rate: form.half_day_rate}
+                    : {effective_month: form.effective_month, salary_mode: 'monthly', monthly_salary: form.monthly_salary});
             await api(`employees/${form.employee.id}/salary-rates`, {method: 'POST', body: JSON.stringify(payload)});
-            await onSaved(isDaily ? 'Daily fixed salary rate saved successfully.' : 'Monthly salary rate saved successfully.');
+            await onSaved(isDaily ? 'Daily fixed salary rate saved successfully.' : (isFixed ? 'Fixed salary rate saved successfully.' : 'Monthly salary rate saved successfully.'));
         } catch (failure) {
             setError(failure.message);
         } finally {
@@ -910,7 +920,7 @@ function RateForm({form, setForm, onClose, onSaved}) {
     const parsedSalary = parseFloat(form.monthly_salary) || 0;
     const parsedFullRate = parseFloat(form.full_day_rate) || 0;
     const parsedHalfRate = parseFloat(form.half_day_rate) || 0;
-    const canSave = isDaily ? parsedFullRate > 0 : parsedSalary > 0;
+    const canSave = isDaily ? parsedFullRate > 0 : (isFixed ? (parsedSalary > 0 && parsedFullRate > 0) : parsedSalary > 0);
 
     return (
         <div className="modal-backdrop">
@@ -939,16 +949,16 @@ function RateForm({form, setForm, onClose, onSaved}) {
                     </button>
                 </div>
 
-                {/* Salary type toggle: Monthly fixed vs Daily fixed per attended day */}
+                {/* Salary type toggle: Monthly vs Daily fixed vs Fixed salary with day-wise counting */}
                 <div style={{display: 'flex', gap: '6px', marginBottom: '12px'}}>
                     <button
                         type="button"
                         onClick={() => setForm({...form, salary_mode: 'monthly'})}
                         style={{
-                            flex: 1, padding: '9px 6px', borderRadius: '10px', fontSize: '12px', fontWeight: 800, cursor: 'pointer',
-                            border: !isDaily ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
-                            background: !isDaily ? '#dcfce7' : '#f8fafc',
-                            color: !isDaily ? '#166534' : '#475569'
+                            flex: 1, padding: '9px 4px', borderRadius: '10px', fontSize: '11px', fontWeight: 800, cursor: 'pointer',
+                            border: mode === 'monthly' ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
+                            background: mode === 'monthly' ? '#dcfce7' : '#f8fafc',
+                            color: mode === 'monthly' ? '#166534' : '#475569'
                         }}
                     >
                         📅 {getLanguage() === 'gu' ? 'માસિક પગાર' : 'Monthly Salary'}
@@ -957,13 +967,25 @@ function RateForm({form, setForm, onClose, onSaved}) {
                         type="button"
                         onClick={() => setForm({...form, salary_mode: 'daily'})}
                         style={{
-                            flex: 1, padding: '9px 6px', borderRadius: '10px', fontSize: '12px', fontWeight: 800, cursor: 'pointer',
+                            flex: 1, padding: '9px 4px', borderRadius: '10px', fontSize: '11px', fontWeight: 800, cursor: 'pointer',
                             border: isDaily ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
                             background: isDaily ? '#dcfce7' : '#f8fafc',
                             color: isDaily ? '#166534' : '#475569'
                         }}
                     >
                         ☀️ {getLanguage() === 'gu' ? 'રોજનો ફિક્સ રેટ' : 'Daily Fixed Rate'}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setForm({...form, salary_mode: 'fixed'})}
+                        style={{
+                            flex: 1, padding: '9px 4px', borderRadius: '10px', fontSize: '11px', fontWeight: 800, cursor: 'pointer',
+                            border: isFixed ? '1.5px solid #16a34a' : '1px solid #cbd5e1',
+                            background: isFixed ? '#dcfce7' : '#f8fafc',
+                            color: isFixed ? '#166534' : '#475569'
+                        }}
+                    >
+                        🎯 {getLanguage() === 'gu' ? 'ફિક્સ પગાર (દિવસ ગણતરી)' : 'Fixed Salary (Day Count)'}
                     </button>
                 </div>
 
@@ -977,7 +999,7 @@ function RateForm({form, setForm, onClose, onSaved}) {
                             required
                         />
                     </Field>
-                    {!isDaily && (
+                    {mode === 'monthly' && (
                         <div className="modern-input-field" style={{marginBottom: 0}}>
                             <label className="modern-input-label">
                                 <span>{getLanguage() === 'gu' ? 'માસિક પગાર (Monthly Salary)' : 'Full monthly salary'}</span>
@@ -1023,7 +1045,86 @@ function RateForm({form, setForm, onClose, onSaved}) {
                             </div>
                         </div>
                     )}
+                    {isFixed && (
+                        <div className="modern-input-field" style={{marginBottom: 0}}>
+                            <label className="modern-input-label">
+                                <span>{getLanguage() === 'gu' ? 'ફિક્સ પગાર (Fixed Salary)' : 'Fixed salary'}</span>
+                            </label>
+                            <div className="modern-currency-wrapper">
+                                <span className="modern-currency-prefix">₹</span>
+                                <input
+                                    type="number"
+                                    min="0.01"
+                                    step="0.01"
+                                    inputMode="decimal"
+                                    placeholder="15000"
+                                    className="modern-currency-input"
+                                    value={form.monthly_salary}
+                                    onChange={event => {
+                                        const fixedAmt = event.target.value;
+                                        const autoFull = form.full_day_rate === '' || form.full_day_rate === undefined;
+                                        const fullVal = autoFull && parseFloat(fixedAmt) > 0 ? String(Math.round(parseFloat(fixedAmt) / 30)) : form.full_day_rate;
+                                        const autoHalf = form.half_day_rate === '' || form.half_day_rate === undefined;
+                                        setForm({...form, monthly_salary: fixedAmt, full_day_rate: fullVal, half_day_rate: autoHalf && parseFloat(fullVal) > 0 ? String(parseFloat(fullVal) / 2) : form.half_day_rate});
+                                    }}
+                                    required
+                                />
+                            </div>
+                        </div>
+                    )}
                 </div>
+
+                {isFixed && (
+                    <div className="form-grid two salary-modal-grid" style={{gap: '10px', marginBottom: '10px'}}>
+                        <div className="modern-input-field" style={{marginBottom: 0}}>
+                            <label className="modern-input-label">
+                                <span>{getLanguage() === 'gu' ? 'આખા દિવસનો રેટ (Full Day)' : 'Full day rate'}</span>
+                            </label>
+                            <div className="modern-currency-wrapper">
+                                <span className="modern-currency-prefix">₹</span>
+                                <input
+                                    type="number"
+                                    min="0.01"
+                                    step="0.01"
+                                    inputMode="decimal"
+                                    placeholder="500"
+                                    className="modern-currency-input"
+                                    value={form.full_day_rate}
+                                    onChange={event => {
+                                        const full = event.target.value;
+                                        const autoHalf = form.half_day_rate === '' || form.half_day_rate === undefined;
+                                        setForm({...form, full_day_rate: full, half_day_rate: autoHalf && parseFloat(full) > 0 ? String(parseFloat(full) / 2) : form.half_day_rate});
+                                    }}
+                                    required
+                                />
+                            </div>
+                        </div>
+                        <div className="modern-input-field" style={{marginBottom: 0}}>
+                            <label className="modern-input-label">
+                                <span>{getLanguage() === 'gu' ? 'અડધા દિવસનો રેટ (Half Day)' : 'Half day rate'}</span>
+                            </label>
+                            <div className="modern-currency-wrapper">
+                                <span className="modern-currency-prefix">₹</span>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    inputMode="decimal"
+                                    placeholder="250"
+                                    className="modern-currency-input"
+                                    value={form.half_day_rate}
+                                    onChange={event => setForm({...form, half_day_rate: event.target.value})}
+                                    required
+                                />
+                            </div>
+                        </div>
+                        <div style={{gridColumn: '1 / -1', fontSize: '11px', color: '#64748b', lineHeight: 1.5}}>
+                            {getLanguage() === 'gu'
+                                ? 'પગાર ફિક્સ રકમથી ગણાશે. ગેરહાજર / રજાના દિવસે આખા દિવસનો રેટ કપાશે, અડધા દિવસે ફક્ત તફાવત કપાશે.'
+                                : 'Salary starts from the fixed amount. Absent and leave days cut the full day rate, half days cut only the difference.'}
+                        </div>
+                    </div>
+                )}
 
                 {isDaily && (
                     <div className="form-grid two salary-modal-grid" style={{gap: '10px', marginBottom: '10px'}}>
@@ -1054,7 +1155,7 @@ function RateForm({form, setForm, onClose, onSaved}) {
                     </div>
                 )}
 
-                {!isDaily && (
+                {mode === 'monthly' && (
                     <div className="quick-amount-chips" style={{marginBottom: '10px'}}>
                         <span style={{fontSize: '9.5px', color: '#94a3b8', marginRight: '1px'}}>ઝડપી રકમ:</span>
                         {[8000, 10000, 12000, 15000, 20000, 25000].map(amt => (
@@ -1087,7 +1188,9 @@ function RateForm({form, setForm, onClose, onSaved}) {
                                 <Check size={14}/>
                                 <span>{isDaily
                                     ? (parsedFullRate > 0 ? (getLanguage() === 'gu' ? `રેટ સેવ (આખો ₹${parsedFullRate.toLocaleString('en-IN')} / અડધો ₹${parsedHalfRate.toLocaleString('en-IN')})` : `Save rate (Full ₹${parsedFullRate.toLocaleString('en-IN')} / Half ₹${parsedHalfRate.toLocaleString('en-IN')})`) : (getLanguage() === 'gu' ? 'રેટ સેવ કરો' : 'Save rate'))
-                                    : (parsedSalary > 0 ? (getLanguage() === 'gu' ? `પગાર સેવ (₹${parsedSalary.toLocaleString('en-IN')})` : `Save salary (₹${parsedSalary.toLocaleString('en-IN')})`) : (getLanguage() === 'gu' ? 'પગાર સેવ કરો' : 'Save salary'))}</span>
+                                    : (isFixed
+                                        ? (parsedSalary > 0 ? (getLanguage() === 'gu' ? `પગાર સેવ (₹${parsedSalary.toLocaleString('en-IN')} · આખો ₹${parsedFullRate.toLocaleString('en-IN')} / અડધો ₹${parsedHalfRate.toLocaleString('en-IN')})` : `Save salary (₹${parsedSalary.toLocaleString('en-IN')} · Full ₹${parsedFullRate.toLocaleString('en-IN')} / Half ₹${parsedHalfRate.toLocaleString('en-IN')})`) : (getLanguage() === 'gu' ? 'પગાર સેવ કરો' : 'Save salary'))
+                                        : (parsedSalary > 0 ? (getLanguage() === 'gu' ? `પગાર સેવ (₹${parsedSalary.toLocaleString('en-IN')})` : `Save salary (₹${parsedSalary.toLocaleString('en-IN')})`) : (getLanguage() === 'gu' ? 'પગાર સેવ કરો' : 'Save salary')))}</span>
                             </>
                         )}
                     </button>
