@@ -797,16 +797,18 @@ function SalaryReceiptModal({row, month, onClose}) {
             return;
         }
         setPrintError('');
-        const line = (label, amount, bold = false) => `<tr><td style="padding:4px 0;${bold ? 'font-weight:700;' : ''}">${esc(label)}</td><td style="padding:4px 0;text-align:right;${bold ? 'font-weight:700;' : ''}">${esc(amount)}</td></tr>`;
-        const section = title => `<tr><td colspan="2" style="padding:10px 0 2px;font-weight:700;border-top:1px dashed #999;">${esc(title)}</td></tr>`;
+        const line = (label, amount, bold = false) => `<tr><td style="padding:4px 0;${bold ? 'font-weight:700;background:#f8fafc;' : ''}">${esc(label)}</td><td style="padding:4px 0;text-align:right;${bold ? 'font-weight:700;background:#f8fafc;' : ''}">${esc(amount)}</td></tr>`;
+        const section = title => `<tr><td colspan="2" style="padding:12px 0 4px;font-weight:800;color:#15803d;font-size:11px;letter-spacing:.07em;text-transform:uppercase;border-bottom:1px solid #dcfce7;">${esc(title)}</td></tr>`;
         const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Salary Receipt - ${esc(row.employee.name)} - ${esc(monthLabel)}</title>
-<style>body{font-family:Arial,sans-serif;margin:24px;color:#111;}table{width:100%;border-collapse:collapse;font-size:14px;}h1{font-size:20px;margin:0;}h2{font-size:15px;margin:2px 0 10px;font-weight:600;color:#444;}.final{font-size:18px;font-weight:800;border-top:2px solid #111;padding-top:8px;}.sign{display:flex;justify-content:space-between;margin-top:48px;font-size:13px;color:#444;}</style></head><body>
-<h1>${esc(company.name)}</h1><h2>Salary Receipt · ${esc(monthLabel)}</h2>
-<table>
+<style>body{font-family:Arial,sans-serif;margin:24px;color:#0f172a;}table{width:100%;border-collapse:collapse;font-size:14px;}.head{background:linear-gradient(135deg,#14532d,#16a34a);color:#fff;padding:16px;border-radius:12px 12px 0 0;}.head h1{font-size:20px;margin:0;}.head p{margin:3px 0 0;font-size:12px;opacity:.88;}.box{border:1px solid #e2e8f0;border-top:none;border-radius:0 0 12px 12px;padding:14px;}.info{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;margin-bottom:10px;}.chip{display:inline-block;background:#f8fafc;border:1px solid #e2e8f0;border-radius:999px;padding:3px 10px;font-size:11.5px;margin:0 4px 6px 0;}.final{background:linear-gradient(135deg,#14532d,#16a34a);color:#fff;font-size:17px;font-weight:800;border-radius:10px;padding:12px 14px;margin-top:14px;display:flex;justify-content:space-between;}.sign{display:flex;justify-content:space-between;margin-top:44px;font-size:12px;color:#64748b;}</style></head><body>
+<div class="head"><h1>${esc(company.name)}</h1><p>Salary Receipt · ${esc(monthLabel)} · ${esc(todayLabel)}</p></div>
+<div class="box">
+<div class="info"><table>
 <tr><td>Employee</td><td style="text-align:right;"><b>${esc(row.employee.name)}</b> (${esc(row.employee.employee_code)})</td></tr>
 <tr><td>Salary type</td><td style="text-align:right;">${isDaily ? `Daily Fixed (Full ${esc(money(row.full_day_rate))} / Half ${esc(money(row.half_day_rate))})` : (row.salary_mode === 'fixed' ? `Fixed Salary ${esc(money(row.monthly_salary))} (Full ${esc(money(row.full_day_rate))} / Half ${esc(money(row.half_day_rate))})` : `Monthly ${esc(money(row.monthly_salary))}`)}</td></tr>
-<tr><td>Attendance</td><td style="text-align:right;">Present ${esc(number(row.attendance.present))} days · Half ${esc(row.attendance.half_days + row.attendance.short_days)} · Absent ${esc(number(row.attendance.absent))} · Leave ${esc(number(row.attendance.approved_leave))}</td></tr>
-<tr><td>Receipt date</td><td style="text-align:right;">${esc(todayLabel)}</td></tr>
+</table></div>
+<div><span class="chip">Present: <b>${esc(number(row.attendance.present))} days</b></span><span class="chip">Half days: <b>${esc(row.attendance.half_days + row.attendance.short_days)}</b></span><span class="chip">Absent: <b>${esc(number(row.attendance.absent))}</b></span><span class="chip">Leave: <b>${esc(number(row.attendance.approved_leave))}</b></span></div>
+<table>
 ${section('Earnings')}
 ${earningLines.map(([label, amount]) => line(label, money(amount))).join('')}
 ${line('Total earned', money(row.prorated_gross), true)}
@@ -820,10 +822,11 @@ ${deductionsList.length ? deductionsList.map(a => line(`${adjDate(a)} · ${a.rea
 ${(!attendanceCut && !urgentCut && !deductionsList.length) ? line('None', money(0)) : ''}
 ${line('Total deductions', `− ${money(totalDeductions)}`, true)}
 ${cancelledList.length ? section('Cancelled entries (not counted)') + cancelledList.map(a => line(`${adjDate(a)} · ${a.reason || a.type} (${a.type === 'addition' ? '+' : '−'} ${money(a.amount)})`, 'Cancelled')).join('') : ''}
-<tr><td class="final">FINAL PAYABLE</td><td class="final" style="text-align:right;">${esc(money(row.final_payable))}</td></tr>
-<tr><td style="padding-top:10px;">Paid by</td><td style="padding-top:10px;text-align:right;"><b>${esc(company.name)}</b></td></tr>
 </table>
+<div class="final"><span>FINAL PAYABLE</span><span>${esc(money(row.final_payable))}</span></div>
+<p style="margin-top:10px;">Paid by: <b>${esc(company.name)}</b></p>
 <div class="sign"><span>Employee signature: __________________</span><span>Authorized signature: __________________</span></div>
+</div>
 </body></html>`;
         const win = window.open('', '_blank');
         if (!win) {
@@ -867,12 +870,20 @@ ${cancelledList.length ? section('Cancelled entries (not counted)') + cancelledL
     };
 
     const lineRow = (label, amount, bold = false) => (
-        <div style={{display: 'flex', justifyContent: 'space-between', gap: '10px', padding: '3px 0', fontWeight: bold ? 800 : 400}}>
+        <div style={{display: 'flex', justifyContent: 'space-between', gap: '10px', padding: '4px 0', fontWeight: bold ? 800 : 400, fontSize: '13.5px'}}>
+            <span style={{flexShrink: 0}}>{label}</span><span style={{textAlign: 'right', minWidth: 0, wordBreak: 'break-word'}}>{amount}</span>
+        </div>
+    );
+    const totalRow = (label, amount) => (
+        <div style={{display: 'flex', justifyContent: 'space-between', gap: '10px', padding: '6px 8px', marginTop: '4px', fontWeight: 800, fontSize: '13.5px', background: '#f8fafc', borderRadius: '8px'}}>
             <span style={{flexShrink: 0}}>{label}</span><span style={{textAlign: 'right', minWidth: 0, wordBreak: 'break-word'}}>{amount}</span>
         </div>
     );
     const sectionTitle = title => (
-        <div style={{fontWeight: 800, borderTop: '1px dashed #94a3b8', marginTop: '10px', paddingTop: '8px', fontSize: '13px'}}>{title}</div>
+        <div style={{fontWeight: 800, color: '#15803d', fontSize: '11px', letterSpacing: '0.07em', textTransform: 'uppercase', borderBottom: '1px solid #dcfce7', marginTop: '14px', paddingBottom: '5px', marginBottom: '4px'}}>{title}</div>
+    );
+    const attChip = (label, value) => (
+        <span style={{background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '999px', padding: '4px 10px', fontSize: '11.5px', fontWeight: 600, color: '#334155'}}>{label}: <b>{value}</b></span>
     );
 
     return (
@@ -899,34 +910,54 @@ ${cancelledList.length ? section('Cancelled entries (not counted)') + cancelledL
                     </select>
                 </Field>
 
-                <div style={{background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px', marginTop: '12px', fontSize: '13px', color: '#0f172a'}}>
-                    <div style={{fontSize: '17px', fontWeight: 800}}>{company ? company.name : (gu ? 'કંપની પસંદ કરો' : 'Select company')}</div>
-                    <div style={{color: '#475569', marginBottom: '8px'}}>Salary Receipt · {monthLabel} · {todayLabel}</div>
-                    {lineRow('Employee', `${row.employee.name} (${row.employee.employee_code})`)}
-                    {lineRow('Salary type', isDaily ? `Daily Fixed (Full ${money(row.full_day_rate)} / Half ${money(row.half_day_rate)})` : (row.salary_mode === 'fixed' ? `Fixed Salary ${money(row.monthly_salary)} (Full ${money(row.full_day_rate)} / Half ${money(row.half_day_rate)})` : `Monthly ${money(row.monthly_salary)}`))}
-                    {lineRow(gu ? 'હાજરી' : 'Attendance', `${gu ? 'હાજર' : 'Present'} ${number(row.attendance.present)} ${gu ? 'દિવસ' : 'days'} · ${gu ? 'અડધા' : 'Half'} ${row.attendance.half_days + row.attendance.short_days} · ${gu ? 'ગેરહાજર' : 'Absent'} ${number(row.attendance.absent)} · ${gu ? 'રજા' : 'Leave'} ${number(row.attendance.approved_leave)}`)}
-                    {sectionTitle('Earnings')}
-                    {earningLines.map(([label, amount], i) => <React.Fragment key={i}>{lineRow(label, money(amount))}</React.Fragment>)}
-                    {lineRow('Total earned', money(row.prorated_gross), true)}
-                    {sectionTitle('Extra / Additions (+)')}
-                    {additionsList.length ? additionsList.map(a => <React.Fragment key={a.id}>{lineRow(`${adjDate(a)} · ${a.reason || 'Extra work'}`, `+ ${money(a.amount)}`)}</React.Fragment>) : lineRow('None', money(0))}
-                    {lineRow('Total additions', `+ ${money(row.additions)}`, true)}
-                    {sectionTitle('Deductions (−)')}
-                    {attendanceCut > 0 && lineRow('Attendance / Leave cut', `− ${money(attendanceCut)}`)}
-                    {urgentCut > 0 && lineRow('Urgent out deduction', `− ${money(urgentCut)}`)}
-                    {deductionsList.map(a => <React.Fragment key={a.id}>{lineRow(`${adjDate(a)} · ${a.reason || 'Deduction'}`, `− ${money(a.amount)}`)}</React.Fragment>)}
-                    {!attendanceCut && !urgentCut && !deductionsList.length && lineRow('None', money(0))}
-                    {lineRow('Total deductions', `− ${money(totalDeductions)}`, true)}
-                    {cancelledList.length > 0 && (
-                        <>
-                            {sectionTitle('Cancelled entries (not counted)')}
-                            {cancelledList.map(a => <React.Fragment key={a.id}>{lineRow(`${adjDate(a)} · ${a.reason || a.type} (${a.type === 'addition' ? '+' : '−'} ${money(a.amount)})`, 'Cancelled')}</React.Fragment>)}
-                        </>
-                    )}
-                    <div style={{display: 'flex', justifyContent: 'space-between', borderTop: '2px solid #0f172a', marginTop: '10px', paddingTop: '8px', fontSize: '16px', fontWeight: 800}}>
-                        <span>FINAL PAYABLE</span><span>{money(row.final_payable)}</span>
+                <div style={{background: '#fff', border: '1px solid #e2e8f0', borderRadius: '16px', overflow: 'hidden', marginTop: '12px', fontSize: '13px', color: '#0f172a', boxShadow: '0 4px 18px rgba(15, 23, 42, 0.06)'}}>
+                    <div style={{background: 'linear-gradient(135deg, #14532d, #16a34a)', color: '#fff', padding: '16px'}}>
+                        <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px'}}>
+                            <div>
+                                <div style={{fontSize: '19px', fontWeight: 800, lineHeight: 1.2}}>{company ? company.name : (gu ? 'કંપની પસંદ કરો' : 'Select company')}</div>
+                                <div style={{fontSize: '12px', opacity: 0.88, marginTop: '3px'}}>Salary Receipt · {monthLabel}</div>
+                            </div>
+                            <div style={{fontSize: '11px', opacity: 0.88, textAlign: 'right', whiteSpace: 'nowrap'}}>{todayLabel}</div>
+                        </div>
                     </div>
-                    {company && <div style={{marginTop: '8px'}}>Paid by: <b>{company.name}</b></div>}
+                    <div style={{padding: '14px'}}>
+                        <div style={{background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '12px', padding: '10px 12px'}}>
+                            {lineRow(gu ? 'કર્મચારી' : 'Employee', `${row.employee.name} (${row.employee.employee_code})`)}
+                            {lineRow(gu ? 'પગારનો પ્રકાર' : 'Salary type', isDaily ? `Daily Fixed (Full ${money(row.full_day_rate)} / Half ${money(row.half_day_rate)})` : (row.salary_mode === 'fixed' ? `Fixed Salary ${money(row.monthly_salary)} (Full ${money(row.full_day_rate)} / Half ${money(row.half_day_rate)})` : `Monthly ${money(row.monthly_salary)}`))}
+                        </div>
+                        <div style={{display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '10px'}}>
+                            {attChip(gu ? 'હાજર' : 'Present', `${number(row.attendance.present)} ${gu ? 'દિવસ' : 'days'}`)}
+                            {attChip(gu ? 'અડધા દિવસ' : 'Half days', row.attendance.half_days + row.attendance.short_days)}
+                            {attChip(gu ? 'ગેરહાજર' : 'Absent', number(row.attendance.absent))}
+                            {attChip(gu ? 'રજા' : 'Leave', number(row.attendance.approved_leave))}
+                        </div>
+                        {sectionTitle(gu ? 'કમાણી' : 'Earnings')}
+                        {earningLines.map(([label, amount], i) => <React.Fragment key={i}>{lineRow(label, money(amount))}</React.Fragment>)}
+                        {totalRow(gu ? 'કુલ કમાણી' : 'Total earned', money(row.prorated_gross))}
+                        {sectionTitle(gu ? 'વધારાનું કામ (+)' : 'Extra / Additions (+)')}
+                        {additionsList.length ? additionsList.map(a => <React.Fragment key={a.id}>{lineRow(`${adjDate(a)} · ${a.reason || 'Extra work'}`, `+ ${money(a.amount)}`)}</React.Fragment>) : lineRow(gu ? 'કંઈ નહીં' : 'None', money(0))}
+                        {totalRow(gu ? 'કુલ વધારો' : 'Total additions', `+ ${money(row.additions)}`)}
+                        {sectionTitle(gu ? 'કપાત (−)' : 'Deductions (−)')}
+                        {attendanceCut > 0 && lineRow(gu ? 'ગેરહાજર / રજા કપાત' : 'Attendance / Leave cut', `− ${money(attendanceCut)}`)}
+                        {urgentCut > 0 && lineRow(gu ? 'અર્જન્ટ આઉટ કપાત' : 'Urgent out deduction', `− ${money(urgentCut)}`)}
+                        {deductionsList.map(a => <React.Fragment key={a.id}>{lineRow(`${adjDate(a)} · ${a.reason || 'Deduction'}`, `− ${money(a.amount)}`)}</React.Fragment>)}
+                        {!attendanceCut && !urgentCut && !deductionsList.length && lineRow(gu ? 'કંઈ નહીં' : 'None', money(0))}
+                        {totalRow(gu ? 'કુલ કપાત' : 'Total deductions', `− ${money(totalDeductions)}`)}
+                        {cancelledList.length > 0 && (
+                            <>
+                                {sectionTitle(gu ? 'રદ થયેલ એન્ટ્રી (ગણતરીમાં નથી)' : 'Cancelled entries (not counted)')}
+                                {cancelledList.map(a => <React.Fragment key={a.id}>{lineRow(`${adjDate(a)} · ${a.reason || a.type} (${a.type === 'addition' ? '+' : '−'} ${money(a.amount)})`, 'Cancelled')}</React.Fragment>)}
+                            </>
+                        )}
+                        <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'linear-gradient(135deg, #14532d, #16a34a)', color: '#fff', borderRadius: '12px', marginTop: '14px', padding: '12px 14px', fontSize: '17px', fontWeight: 800}}>
+                            <span>{gu ? 'ચૂકવવાની રકમ' : 'FINAL PAYABLE'}</span><span>{money(row.final_payable)}</span>
+                        </div>
+                        {company && <div style={{marginTop: '10px', fontSize: '13px'}}>{gu ? 'ચૂકવનાર કંપની' : 'Paid by'}: <b>{company.name}</b></div>}
+                        <div style={{display: 'flex', justifyContent: 'space-between', gap: '12px', marginTop: '26px', fontSize: '11px', color: '#64748b'}}>
+                            <span>{gu ? 'કર્મચારીની સહી' : 'Employee signature'}: ______________</span>
+                            <span>{gu ? 'અધિકૃત સહી' : 'Authorized signature'}: ______________</span>
+                        </div>
+                    </div>
                 </div>
 
                 {printError && <div className="error" style={{marginTop: '10px'}}>{printError}</div>}
