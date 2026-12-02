@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { RefreshCw, Home, Copy, Check, AlertTriangle, ChevronDown, ChevronUp, Terminal } from 'lucide-react';
+import { isChunkLoadError, reloadOnceForChunkError } from '../utils/chunkRecovery';
 
 export default function ErrorWireCut({
     error,
@@ -254,6 +255,8 @@ export class ErrorBoundary extends React.Component {
 
     componentDidCatch(error, errorInfo) {
         console.error('ErrorBoundary caught error:', error, errorInfo);
+        // Stale chunk after a deploy: reload once to fetch fresh files instead of showing this screen.
+        if (isChunkLoadError(error)) reloadOnceForChunkError();
         this.setState({ errorInfo });
     }
 
