@@ -98,6 +98,7 @@ class AttendanceController extends Controller
             'employee_id' => ['required', 'integer', 'exists:employees,id'],
             'attendance_date' => ['required', 'date_format:Y-m-d'],
             'day_type' => ['required', 'string', 'in:full_day,half_day,absent'],
+            'half_day_part' => ['nullable', 'string', 'in:first_half,second_half'],
             'entry_reason' => ['nullable', 'string', 'max:500'],
         ]);
 
