@@ -35,3 +35,6 @@ export function installChunkRecovery() {
 }
 
 // Installed from app.js on startup; boundaries also call reloadOnceForChunkError directly.
+
+// The server also returns a real 404 for missing /build/ files (see .htaccess),
+// so a stale chunk fails fast and this handler reloads into the fresh build.
