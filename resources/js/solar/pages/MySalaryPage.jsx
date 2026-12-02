@@ -43,24 +43,46 @@ export default function MySalaryPage() {
                     </div>
 
                     <div className="cards my-salary-cards">
-                        <Metric icon={IndianRupee} title="Monthly salary" value={row.monthly_salary} unit="INR"/>
-                        <Metric icon={CircleDollarSign} title="Prorated gross" value={row.prorated_gross} unit="INR"/>
-                        <Metric icon={PlusCircle} title="Extra work (+)" value={row.additions} unit="INR" color="emerald"/>
-                        <Metric icon={ReceiptIndianRupee} title="Attendance & Leave Cut (કુલ કપાત)" value={row.total_attendance_deduction ?? row.leave_deduction} unit="INR" color="amber"/>
-                        <Metric icon={ShieldCheck} title="Final payable" value={row.final_payable} unit="INR"/>
+                        {row.salary_mode === 'daily' ? (
+                            <>
+                                <Metric icon={IndianRupee} title="Full day rate" value={row.full_day_rate} unit="INR"/>
+                                <Metric icon={CircleDollarSign} title="Half day rate" value={row.half_day_rate} unit="INR"/>
+                                <Metric icon={PlusCircle} title="Extra work (+)" value={row.additions} unit="INR" color="emerald"/>
+                                <Metric icon={ReceiptIndianRupee} title="Deductions (કપાત)" value={row.deductions} unit="INR" color="amber"/>
+                                <Metric icon={ShieldCheck} title="Final payable" value={row.final_payable} unit="INR"/>
+                            </>
+                        ) : (
+                            <>
+                                <Metric icon={IndianRupee} title="Monthly salary" value={row.monthly_salary} unit="INR"/>
+                                <Metric icon={CircleDollarSign} title="Prorated gross" value={row.prorated_gross} unit="INR"/>
+                                <Metric icon={PlusCircle} title="Extra work (+)" value={row.additions} unit="INR" color="emerald"/>
+                                <Metric icon={ReceiptIndianRupee} title="Attendance & Leave Cut (કુલ કપાત)" value={row.total_attendance_deduction ?? row.leave_deduction} unit="INR" color="amber"/>
+                                <Metric icon={ShieldCheck} title="Final payable" value={row.final_payable} unit="INR"/>
+                            </>
+                        )}
                     </div>
 
                     <section className="panel">
                         <div className="panel-head">
                             <div>
                                 <h2>Salary calculation breakdown</h2>
-                                <p>Monthly Base Salary + Extra Work Additions − Attendance & Leave Deductions = Final Payable</p>
+                                <p>{row.salary_mode === 'daily' ? 'Full Days × Full Rate + Half Days × Half Rate + Extra Work − Deductions = Final Payable' : 'Monthly Base Salary + Extra Work Additions − Attendance & Leave Deductions = Final Payable'}</p>
                             </div>
                         </div>
                         <div className="salary-statement-lines">
-                            <span><small>Full monthly base salary</small><b>{rupees(row.monthly_salary)}</b></span>
-                            <span><small>Joining-date proration</small><b>{number(row.eligible_units)} of {number(row.scheduled_units)} work units</b></span>
-                            <span><small>Prorated gross salary</small><b>{rupees(row.prorated_gross)}</b></span>
+                            {row.salary_mode === 'daily' ? (
+                                <>
+                                    <span><small>Full days attended ({number(row.full_days_count)} × {rupees(row.full_day_rate)})</small><b>{rupees((row.full_days_count || 0) * (row.full_day_rate || 0))}</b></span>
+                                    <span><small>Half days attended ({number(row.half_days_count)} × {rupees(row.half_day_rate)})</small><b>{rupees((row.half_days_count || 0) * (row.half_day_rate || 0))}</b></span>
+                                    <span><small>Earned salary (attended days only)</small><b>{rupees(row.prorated_gross)}</b></span>
+                                </>
+                            ) : (
+                                <>
+                                    <span><small>Full monthly base salary</small><b>{rupees(row.monthly_salary)}</b></span>
+                                    <span><small>Joining-date proration</small><b>{number(row.eligible_units)} of {number(row.scheduled_units)} work units</b></span>
+                                    <span><small>Prorated gross salary</small><b>{rupees(row.prorated_gross)}</b></span>
+                                </>
+                            )}
                             {row.additions > 0 && (
                                 <span style={{color: '#059669', background: 'rgba(16, 185, 129, 0.08)'}}>
                                     <small>+ Extra work / additions ({row.adjustments.filter(a => a.type === 'addition' && !a.cancelled).length} entries)</small>
