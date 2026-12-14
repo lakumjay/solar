@@ -38,7 +38,9 @@ export default function UsersPage({companies, currentUser}) {
     useEffect(() => { load(); }, []);
 
     const rolePermissions = role => ({
-        company_admin: PERMISSIONS.map(([key]) => key),
+        // Document permissions are never auto granted. Company papers are
+        // sensitive, so each one is ticked by hand for the person who needs it.
+        company_admin: PERMISSIONS.map(([key]) => key).filter(key => !key.endsWith('_documents')),
         manager: ['view_employees', 'view_attendance', 'approve_leaves', 'view_attendance_reports', 'record_employee_attendance', 'view_stock', 'manage_stock', 'issue_stock', 'return_stock', 'view_expenses'],
         data_entry: ['view_dashboard', 'enter_readings', 'edit_readings', 'view_reports', 'view_expenses'],
         viewer: ['view_dashboard', 'view_reports', 'view_expenses'],

@@ -17,6 +17,11 @@ export const PERMISSIONS = [
     ['return_stock', 'Receive returned stock'],
     ['view_expenses', 'View company expenses and balances'],
     ['view_today_bill', 'View Today Bill & 66kV Loss (દૈનિક બિલ અને લોસ)'],
+    ['view_documents', 'View company documents (કંપનીના દસ્તાવેજો)'],
+    ['upload_documents', 'Upload documents and new versions'],
+    ['edit_documents', 'Edit document details and read text again'],
+    ['delete_documents', 'Trash, restore and permanently delete documents'],
+    ['share_documents', 'Share documents and create expiring links'],
 ];
 
 export const METERS = [

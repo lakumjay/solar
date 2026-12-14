@@ -28,6 +28,11 @@ class SolarAccessService
         'return_stock',
         'view_expenses',
         'view_today_bill',
+        'view_documents',
+        'upload_documents',
+        'edit_documents',
+        'delete_documents',
+        'share_documents',
     ];
 
     public function requirePermission(Request $request, string $permission): void

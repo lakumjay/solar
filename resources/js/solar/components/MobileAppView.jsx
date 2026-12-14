@@ -18,6 +18,7 @@ import {
     CheckCircle,
     Download,
     Factory,
+    FolderOpen,
     Home,
     IndianRupee,
     Leaf,
@@ -934,6 +935,7 @@ export default function MobileAppView({
                                 'salaries': currentLang === 'en' ? 'Salaries & Payroll' : 'પગાર અને પેરોલ',
                                 'my-salary': currentLang === 'en' ? 'My Salary Slip' : 'મારો પગાર',
                                 'stock': currentLang === 'en' ? 'Stock & Spares' : 'સ્ટોક અને સ્પેર',
+                                'documents': currentLang === 'en' ? 'Company Documents' : 'કંપનીના દસ્તાવેજો',
                                 'leave-holidays': currentLang === 'en' ? 'Leave & Holidays' : 'રજા અને કેલેન્ડર',
                                 'attendance-reports': currentLang === 'en' ? 'Attendance Reports' : 'હાજરી રિપોર્ટ્સ',
                                 'users': currentLang === 'en' ? 'Users & Access' : 'યુઝર્સ અને રોલ',
@@ -2881,6 +2883,29 @@ export default function MobileAppView({
                                     </div>
                                     <div className="dmenu-card-sub">
                                         {currentLang === 'en' ? 'Inventory Items' : 'સાધનો અને બોરોઈંગ'}
+                                    </div>
+                                </button>
+                            )}
+
+                            {/* 5b. Company Documents (only with view_documents) */}
+                            {can('view_documents') && (
+                                <button
+                                    type="button"
+                                    data-page="documents"
+                                    className="dmenu-card"
+                                    onClick={() => { setPage('documents'); setMoreMenuOpen(false); }}
+                                >
+                                    <div className="dmenu-card-top">
+                                        <div className="dmenu-bubble" style={{background: '#ecfdf5', color: '#16a34a'}}>
+                                            <FolderOpen size={19}/>
+                                        </div>
+                                        <ChevronRight size={14} className="dmenu-chevron"/>
+                                    </div>
+                                    <div className="dmenu-card-title">
+                                        {currentLang === 'en' ? 'Documents' : 'દસ્તાવેજો'}
+                                    </div>
+                                    <div className="dmenu-card-sub">
+                                        {currentLang === 'en' ? 'Company Papers & Search' : 'કંપનીના કાગળ અને સર્ચ'}
                                     </div>
                                 </button>
                             )}

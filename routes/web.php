@@ -5,6 +5,7 @@ use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AttendanceReportController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\CompanyDocumentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\HolidayController;
@@ -43,6 +44,7 @@ Route::prefix('api')->group(function () {
     Route::match(['get', 'post'], 'isolarcloud/callback', [ISolarCloudController::class, 'callback']);
     Route::match(['get', 'post'], 'ai-help-center/webhook-deploy', [\App\Http\Controllers\AiHelpCenterController::class, 'webhookDeploy']);
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::get('shared-documents/{token}', [CompanyDocumentController::class, 'shared'])->middleware('throttle:30,1');
     Route::middleware('auth')->group(function () {
         Route::get('ai-help-center/status', [\App\Http\Controllers\AiHelpCenterController::class, 'status']);
         Route::post('ai-help-center/heal', [\App\Http\Controllers\AiHelpCenterController::class, 'heal']);
@@ -203,6 +205,27 @@ Route::prefix('api')->group(function () {
         Route::get('billing/today-loss-report', [\App\Http\Controllers\SolarBillingController::class, 'todayLossReport']);
         Route::get('billing/companies/{id}/signature', [\App\Http\Controllers\SolarBillingController::class, 'companySignature']);
         Route::get('billing/settings/signature', [\App\Http\Controllers\SolarBillingController::class, 'globalSignature']);
+
+        // Company document management
+        Route::get('documents/bootstrap', [CompanyDocumentController::class, 'bootstrap']);
+        Route::get('documents/suggestions', [CompanyDocumentController::class, 'suggestions']);
+        Route::get('documents/download-zip', [CompanyDocumentController::class, 'downloadZip']);
+        Route::get('documents', [CompanyDocumentController::class, 'index']);
+        Route::post('documents', [CompanyDocumentController::class, 'store']);
+        Route::post('documents/shares/{share}/revoke', [CompanyDocumentController::class, 'revokeShare']);
+        Route::get('documents/{document}', [CompanyDocumentController::class, 'show']);
+        Route::post('documents/{document}', [CompanyDocumentController::class, 'update']);
+        Route::post('documents/{document}/versions', [CompanyDocumentController::class, 'storeVersion']);
+        Route::post('documents/{document}/toggle', [CompanyDocumentController::class, 'toggle']);
+        Route::post('documents/{document}/delete', [CompanyDocumentController::class, 'destroy']);
+        Route::post('documents/{document}/restore', [CompanyDocumentController::class, 'restore']);
+        Route::post('documents/{document}/permanent-delete', [CompanyDocumentController::class, 'permanentDelete']);
+        Route::get('documents/{document}/file', [CompanyDocumentController::class, 'file']);
+        Route::get('documents/{document}/thumbnail', [CompanyDocumentController::class, 'thumbnail']);
+        Route::get('documents/{document}/text', [CompanyDocumentController::class, 'text']);
+        Route::post('documents/{document}/pages', [CompanyDocumentController::class, 'pages']);
+        Route::post('documents/{document}/retry-processing', [CompanyDocumentController::class, 'retryProcessing']);
+        Route::post('documents/{document}/shares', [CompanyDocumentController::class, 'createShare']);
     });
 });
 

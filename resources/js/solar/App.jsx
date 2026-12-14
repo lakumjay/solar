@@ -32,6 +32,7 @@ const UsersPage = lazy(() => import('./pages/UsersPage'));
 const ISolarCloudPage = lazy(() => import('./pages/ISolarCloudPage'));
 const CurtailmentLossPage = lazy(() => import('./pages/CurtailmentLossPage'));
 const AiHelpCenterPage = lazy(() => import('./pages/AiHelpCenterPage'));
+const DocumentsPage = lazy(() => import('./pages/DocumentsPage'));
 
 const PageLoader = () => (
     <div className="app-loading" style={{minHeight: '260px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', color: '#16a34a', fontWeight: 600}}>
@@ -55,7 +56,8 @@ function AppContent() {
                 } else {
                     setCompanyId(prev => (prev && prev !== 'all' && rows.some(r => String(r.id) === String(prev)) ? prev : 'all'));
                 }
-                const allowedPages = ['dashboard', 'entry', 'stock', 'my-attendance', 'my-salary', 'family-attendance']
+                const allowedPages = ['dashboard', 'entry', 'stock', 'my-attendance', 'my-salary', 'family-attendance',
+                    ...(Array.isArray(currentUser.permissions) && currentUser.permissions.includes('view_documents') ? ['documents'] : [])]
                     .filter(key => !(currentUser.family_attendance_only && key === 'my-attendance'));
                 setPage(allowedPages.includes(preferredPage) ? preferredPage : (currentUser.can_record_family_attendance ? 'family-attendance' : 'dashboard'));
                 return rows;
@@ -282,6 +284,7 @@ function AppContent() {
                     {page === 'my-attendance' && !user.family_attendance_only && <MyAttendancePage companyId={companyId}/>}
                     {page === 'family-attendance' && user.can_record_family_attendance && <FamilyAttendancePage/>}
                     {page === 'my-salary' && <MySalaryPage/>}
+                    {page === 'documents' && can('view_documents') && <DocumentsPage currentUser={user}/>}
                 </Suspense>
             </ErrorBoundary>
         )}
