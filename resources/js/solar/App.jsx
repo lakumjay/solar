@@ -29,8 +29,6 @@ const SalaryPage = lazy(() => import('./pages/SalaryPage'));
 const StockPage = lazy(() => import('./pages/StockPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const ISolarCloudPage = lazy(() => import('./pages/ISolarCloudPage'));
-const GalleryPage = lazy(() => import('./pages/GalleryPage'));
-const ReelsPage = lazy(() => import('./pages/ReelsPage'));
 const CurtailmentLossPage = lazy(() => import('./pages/CurtailmentLossPage'));
 const AiHelpCenterPage = lazy(() => import('./pages/AiHelpCenterPage'));
 
@@ -56,7 +54,7 @@ function AppContent() {
                 } else {
                     setCompanyId(prev => (prev && prev !== 'all' && rows.some(r => String(r.id) === String(prev)) ? prev : 'all'));
                 }
-                setPage(['dashboard', 'entry', 'stock', 'gallery', 'reels', 'my-attendance', 'my-salary'].includes(preferredPage) ? preferredPage : 'dashboard');
+                setPage(['dashboard', 'entry', 'stock', 'my-attendance', 'my-salary'].includes(preferredPage) ? preferredPage : 'dashboard');
                 return rows;
             }
             if (currentUser.role !== 'super_admin') setCompanyId(String(currentUser.company_id));
@@ -261,8 +259,6 @@ function AppContent() {
                     {page === 'dashboard' && <DashboardPage companyId={companyId} currentUser={user}/>}
                     {page === 'entry' && <DailyEntryPage company={activeCompany} companies={companies} companyId={companyId} setCompanyId={setCompanyId} user={user} canEdit={can('edit_readings')}/>}
                     {page === 'reports' && <ReportsPage companyId={companyId} companies={companies}/>}
-                    {page === 'gallery' && <GalleryPage companyId={companyId} currentUser={user}/>}
-                    {page === 'reels' && <ReelsPage companyId={companyId} currentUser={user}/>}
                     {page === 'isolarcloud' && <ISolarCloudPage company={activeCompany} companies={companies} user={user}/>}
                     {page === 'companies' && <CompaniesPage companies={companies} refresh={() => loadCompanies(user)}/>}
                     {page === 'import' && <ExcelImportPage/>}

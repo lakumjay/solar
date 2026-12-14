@@ -1,8 +1,8 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {Boxes, HandCoins, History, IndianRupee, LayoutGrid, Package, PackageCheck, PackagePlus, PencilLine, Plus, RefreshCw, Search, Table, TriangleAlert} from 'lucide-react';
+import {Boxes, HandCoins, History, LayoutGrid, Package, PackageCheck, PackageMinus, PackagePlus, PencilLine, Plus, RefreshCw, Search, Table, TriangleAlert} from 'lucide-react';
 import {api} from '../api';
 import {Empty, Loading, Metric} from '../components/Common';
-import {AddStockModal, BorrowingDetailModal, BorrowStockModal, ReturnStockModal, StockItemDetailModal, StockItemModal, StockPhotoModal} from '../components/StockModals';
+import {AddStockModal, BorrowingDetailModal, BorrowStockModal, ReturnStockModal, StockItemDetailModal, StockItemModal, StockPhotoModal, UseStockModal} from '../components/StockModals';
 import {number, shortDate} from '../format';
 import {useTranslation} from '../context/LanguageContext';
 
@@ -15,6 +15,7 @@ export default function StockPage({can, currentUser}) {
     const [borrowFilter, setBorrowFilter] = useState('open');
     const [itemForm, setItemForm] = useState(null);
     const [addStock, setAddStock] = useState(null);
+    const [useStock, setUseStock] = useState(null);
     const [giveStock, setGiveStock] = useState(null);
     const [returnStock, setReturnStock] = useState(null);
     const [photo, setPhoto] = useState(null);
@@ -64,6 +65,7 @@ export default function StockPage({can, currentUser}) {
     const completed = async success => {
         setItemForm(null);
         setAddStock(null);
+        setUseStock(null);
         setGiveStock(null);
         setReturnStock(null);
         setMessage(success);
@@ -124,7 +126,6 @@ export default function StockPage({can, currentUser}) {
                 <Metric icon={Package} title={lang === 'en' ? 'Total Quantity' : 'કુલ જથ્થો'} value={summary.total_quantity} unit={lang === 'en' ? 'units' : 'નંગ'}/>
                 <Metric icon={PackageCheck} title={t('availableQty', 'Available')} value={summary.available_quantity} unit={lang === 'en' ? 'units' : 'નંગ'}/>
                 <Metric icon={HandCoins} title={t('activeBorrowings', 'Borrowed')} value={summary.borrowed_quantity} unit={lang === 'en' ? 'units' : 'નંગ'} color="amber"/>
-                <Metric icon={IndianRupee} title={lang === 'en' ? 'Stock Value' : 'સ્ટોક વેલ્યુ'} value={summary.total_value} unit="INR"/>
                 <Metric icon={TriangleAlert} title={t('lowStockItems', 'Low Stock')} value={summary.low_stock_items} unit={lang === 'en' ? 'items' : 'આઇટમ્સ'} color="amber"/>
             </div>
 
@@ -200,7 +201,6 @@ export default function StockPage({can, currentUser}) {
                                             <div className="sic-title-wrap">
                                                 <b className="sic-name">{item.name}</b>
                                                 {item.notes && <small className="sic-notes">{item.notes}</small>}
-                                                <div className="sic-price">₹{number(item.unit_price)} <small>/ unit</small></div>
                                             </div>
                                         </div>
 
@@ -218,10 +218,6 @@ export default function StockPage({can, currentUser}) {
                                             <div className="sic-stat">
                                                 <small>Total Qty</small>
                                                 <b>{number(item.total_quantity)}</b>
-                                            </div>
-                                            <div className="sic-stat">
-                                                <small>Total Value</small>
-                                                <b>₹{number(item.total_value)}</b>
                                             </div>
                                         </div>
 
@@ -243,6 +239,11 @@ export default function StockPage({can, currentUser}) {
                                                         <button className="link" onClick={() => setAddStock(item)}>
                                                             <PackagePlus size={13}/> Add
                                                         </button>
+                                                        {item.active && item.available_quantity > 0 && (
+                                                            <button className="link" onClick={() => setUseStock(item)}>
+                                                                <PackageMinus size={13}/> Use
+                                                            </button>
+                                                        )}
                                                         <button className="link" onClick={() => setItemForm(item)}>
                                                             <PencilLine size={13}/> Edit
                                                         </button>
@@ -260,11 +261,9 @@ export default function StockPage({can, currentUser}) {
                                         <tr>
                                             <th>Image</th>
                                             <th>Stock name</th>
-                                            <th>Unit price</th>
                                             <th>Total quantity</th>
                                             <th>Available</th>
                                             <th>Borrowed</th>
-                                            <th>Total price</th>
                                             <th>Status</th>
                                             <th/>
                                         </tr>
@@ -281,13 +280,11 @@ export default function StockPage({can, currentUser}) {
                                                     <b>{item.name}</b>
                                                     {item.notes && <small>{item.notes}</small>}
                                                 </td>
-                                                <td>₹{number(item.unit_price)}</td>
                                                 <td>{number(item.total_quantity)}</td>
                                                 <td className={item.is_low_stock ? 'danger-text strong' : 'strong'}>
                                                     {number(item.available_quantity)}
                                                 </td>
                                                 <td>{number(item.borrowed_quantity)}</td>
-                                                <td>₹{number(item.total_value)}</td>
                                                 <td>
                                                     <i className={`status ${item.active ? item.is_low_stock ? 'warning' : 'on' : ''}`}>
                                                         {item.active ? item.is_low_stock ? 'Low stock' : 'Active' : 'Inactive'}
@@ -308,6 +305,11 @@ export default function StockPage({can, currentUser}) {
                                                                 <button className="link" onClick={() => setAddStock(item)}>
                                                                     <PackagePlus size={14}/> Add stock
                                                                 </button>
+                                                                {item.active && item.available_quantity > 0 && (
+                                                                    <button className="link" onClick={() => setUseStock(item)}>
+                                                                        <PackageMinus size={14}/> Use stock
+                                                                    </button>
+                                                                )}
                                                                 <button className="link" onClick={() => setItemForm(item)}>
                                                                     <PencilLine size={14}/> Edit
                                                                 </button>
@@ -548,6 +550,7 @@ export default function StockPage({can, currentUser}) {
             {/* Modals */}
             {itemForm && <StockItemModal item={itemForm.new ? null : itemForm} onClose={() => setItemForm(null)} onSaved={completed}/>}
             {addStock && <AddStockModal item={addStock} onClose={() => setAddStock(null)} onSaved={completed}/>}
+            {useStock && <UseStockModal item={useStock} onClose={() => setUseStock(null)} onSaved={completed}/>}
             {giveStock && <BorrowStockModal items={inventory.items} people={people} currentUser={currentUser} selectedItem={giveStock.id ? giveStock : null} onClose={() => setGiveStock(null)} onSaved={completed}/>}
             {returnStock && <ReturnStockModal borrowing={returnStock} people={people} currentUser={currentUser} onClose={() => setReturnStock(null)} onSaved={completed}/>}
             {photo && <StockPhotoModal photo={photo} onClose={() => setPhoto(null)}/>}

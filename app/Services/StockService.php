@@ -31,7 +31,6 @@ class StockService
                 'total_quantity' => round($items->where('active', true)->sum('total_quantity'), 2),
                 'available_quantity' => round($items->where('active', true)->sum('available_quantity'), 2),
                 'borrowed_quantity' => round($items->where('active', true)->sum('borrowed_quantity'), 2),
-                'total_value' => round($items->where('active', true)->sum('total_value'), 2),
                 'low_stock_items' => $items->where('active', true)->filter(fn (array $item) => $item['available_quantity'] <= $item['low_stock_threshold'])->count(),
             ],
             'items' => $items->values(),
@@ -55,7 +54,6 @@ class StockService
                 $openingQuantity = $item->exists ? 0 : round((float) ($data['opening_quantity'] ?? 0), 2);
                 $item->fill([
                     'name' => $data['name'],
-                    'unit_price' => $data['unit_price'],
                     'low_stock_threshold' => $data['low_stock_threshold'],
                     'notes' => $data['notes'] ?? null,
                     'active' => $data['active'],
@@ -74,7 +72,6 @@ class StockService
                     $item->movements()->create([
                         'type' => 'opening',
                         'quantity' => $openingQuantity,
-                        'unit_price' => $item->unit_price,
                         'notes' => 'Opening stock',
                         'created_by' => $actor->id,
                     ]);
@@ -104,19 +101,46 @@ class StockService
             $item = StockItem::lockForUpdate()->findOrFail($stockItem->id);
             $quantity = round((float) $data['quantity'], 2);
             $item->total_quantity = round((float) $item->total_quantity + $quantity, 2);
-            if (array_key_exists('unit_price', $data) && $data['unit_price'] !== null && $data['unit_price'] !== '') {
-                $item->unit_price = $data['unit_price'];
-            }
             $item->updated_by = $actor->id;
             $item->save();
             $item->movements()->create([
                 'type' => 'stock_in',
                 'quantity' => $quantity,
-                'unit_price' => $data['unit_price'] ?? $item->unit_price,
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $actor->id,
             ]);
             $this->activity->log($actor, null, 'stock_in', 'stock_item', $item->id, "Added {$quantity} quantity to {$item->name}", $data);
+
+            return $item;
+        });
+
+        return $this->itemPayload($item->load('borrowings:id,stock_item_id,quantity,returned_quantity'));
+    }
+
+    public function useStock(StockItem $stockItem, array $data, User $actor): array
+    {
+        $item = DB::transaction(function () use ($stockItem, $data, $actor) {
+            $item = StockItem::lockForUpdate()->findOrFail($stockItem->id);
+            if (! $item->active) {
+                throw ValidationException::withMessages(['quantity' => 'The selected stock item is inactive.']);
+            }
+            $borrowed = (float) StockBorrowing::where('stock_item_id', $item->id)
+                ->selectRaw('COALESCE(SUM(quantity - returned_quantity), 0) AS outstanding')->value('outstanding');
+            $available = round(max(0, (float) $item->total_quantity - $borrowed), 2);
+            $quantity = round((float) $data['quantity'], 2);
+            if ($quantity > $available) {
+                throw ValidationException::withMessages(['quantity' => "Only {$available} quantity is currently available."]);
+            }
+            $item->total_quantity = round((float) $item->total_quantity - $quantity, 2);
+            $item->updated_by = $actor->id;
+            $item->save();
+            $item->movements()->create([
+                'type' => 'stock_use',
+                'quantity' => $quantity,
+                'notes' => $data['notes'] ?? null,
+                'created_by' => $actor->id,
+            ]);
+            $this->activity->log($actor, null, 'stock_use', 'stock_item', $item->id, "Used {$quantity} quantity of {$item->name}", $data);
 
             return $item;
         });
@@ -200,16 +224,15 @@ class StockService
         $borrowed = round($item->borrowings->sum(fn (StockBorrowing $borrowing) => max(0, (float) $borrowing->quantity - (float) $borrowing->returned_quantity)), 2);
         $available = round(max(0, (float) $item->total_quantity - $borrowed), 2);
         $movements = $item->relationLoaded('movements') ? $item->movements : collect();
-        $payload = $item->makeHidden(['borrowings', 'movements'])->toArray();
+        $movements->each(fn ($movement) => $movement->makeHidden('unit_price'));
+        $payload = $item->makeHidden(['borrowings', 'movements', 'unit_price'])->toArray();
 
         return [
             ...$payload,
-            'unit_price' => (float) $item->unit_price,
             'total_quantity' => (float) $item->total_quantity,
             'borrowed_quantity' => $borrowed,
             'available_quantity' => $available,
             'low_stock_threshold' => (float) $item->low_stock_threshold,
-            'total_value' => round((float) $item->unit_price * (float) $item->total_quantity, 2),
             'is_low_stock' => $item->active && $available <= (float) $item->low_stock_threshold,
             'movements' => $movements,
         ];

@@ -24,14 +24,13 @@ class StockManagementTest extends TestCase
         $response = $this->actingAs($admin)->withHeader('Accept', 'application/json')->post('/api/stock/items', [
             'name' => 'Drill Machine',
             'image' => UploadedFile::fake()->image('drill.jpg'),
-            'unit_price' => '5000.00',
             'opening_quantity' => '10.00',
             'low_stock_threshold' => '2.00',
             'notes' => 'Workshop tool',
             'active' => '1',
         ]);
 
-        $response->assertOk()->assertJsonPath('name', 'Drill Machine')->assertJsonPath('total_quantity', 10)->assertJsonPath('available_quantity', 10)->assertJsonPath('borrowed_quantity', 0)->assertJsonPath('total_value', 50000)->assertJsonMissingPath('image_path');
+        $response->assertOk()->assertJsonPath('name', 'Drill Machine')->assertJsonPath('total_quantity', 10)->assertJsonPath('available_quantity', 10)->assertJsonPath('borrowed_quantity', 0)->assertJsonMissingPath('total_value')->assertJsonMissingPath('unit_price')->assertJsonMissingPath('image_path');
         $item = StockItem::firstOrFail();
         Storage::assertExists($item->image_path);
         $this->assertDatabaseHas('stock_movements', ['stock_item_id' => $item->id, 'type' => 'opening', 'quantity' => 10]);
@@ -40,7 +39,7 @@ class StockManagementTest extends TestCase
             ->assertJsonPath('summary.total_items', 1)
             ->assertJsonPath('summary.total_quantity', 10)
             ->assertJsonPath('summary.available_quantity', 10)
-            ->assertJsonPath('summary.total_value', 50000)
+            ->assertJsonMissingPath('summary.total_value')
             ->assertJsonPath('items.0.movements.0.type', 'opening')
             ->assertJsonPath('items.0.movements.0.creator.name', $admin->name);
     }
@@ -87,18 +86,18 @@ class StockManagementTest extends TestCase
         $this->actingAs($admin)->getJson('/api/stock/items')->assertJsonPath('items.0.total_quantity', 5)->assertJsonPath('items.0.available_quantity', 5)->assertJsonPath('items.0.borrowed_quantity', 0);
     }
 
-    public function test_stock_in_updates_quantity_price_and_movement_history(): void
+    public function test_stock_in_updates_quantity_and_movement_history(): void
     {
         $manager = User::factory()->create(['company_id' => Company::create(['name' => 'Manager Solar'])->id, 'role' => 'manager']);
         $item = StockItem::create(['name' => 'Safety Helmet', 'image_path' => 'stock-items/helmet.jpg', 'unit_price' => 300, 'total_quantity' => 4, 'active' => true]);
 
         $this->actingAs($manager)->postJson("/api/stock/items/{$item->id}/add", [
             'quantity' => 2.5,
-            'unit_price' => 325,
             'notes' => 'New purchase',
-        ])->assertOk()->assertJsonPath('total_quantity', 6.5)->assertJsonPath('unit_price', 325)->assertJsonPath('total_value', 2112.5);
+        ])->assertOk()->assertJsonPath('total_quantity', 6.5)->assertJsonMissingPath('unit_price')->assertJsonMissingPath('total_value');
 
         $this->assertDatabaseHas('stock_movements', ['stock_item_id' => $item->id, 'type' => 'stock_in', 'quantity' => 2.5, 'created_by' => $manager->id]);
+        $this->assertSame('300.00', (string) $item->fresh()->unit_price);
     }
 
     public function test_stock_is_common_across_companies_and_permission_is_enforced(): void
@@ -139,7 +138,6 @@ class StockManagementTest extends TestCase
         $itemResponse = $this->actingAs($employeeUser)->post('/api/stock/items', [
             'name' => 'Employee Managed Tool',
             'image' => UploadedFile::fake()->image('employee-tool.jpg'),
-            'unit_price' => '1250.00',
             'opening_quantity' => '3.00',
             'low_stock_threshold' => '1.00',
             'active' => '1',
@@ -163,6 +161,32 @@ class StockManagementTest extends TestCase
             'returned_on' => '2026-09-21',
             'received_by_user_id' => $employeeUser->id,
         ])->assertOk()->assertJsonPath('status', 'returned');
+    }
+
+    public function test_self_use_reduces_available_stock_and_records_history(): void
+    {
+        $admin = $this->admin('Use Solar');
+        $item = StockItem::create(['name' => 'Cable Roll', 'image_path' => 'stock-items/cable.jpg', 'unit_price' => 900, 'total_quantity' => 10, 'active' => true, 'created_by' => $admin->id]);
+        StockBorrowing::create(['stock_item_id' => $item->id, 'borrower_name' => 'Contractor', 'quantity' => 3, 'returned_quantity' => 0, 'borrowed_on' => '2026-09-20', 'given_by_user_id' => $admin->id, 'created_by' => $admin->id, 'status' => 'pending']);
+
+        $this->actingAs($admin)->postJson("/api/stock/items/{$item->id}/use", ['quantity' => 2.5, 'notes' => 'Inverter repair'])
+            ->assertOk()->assertJsonPath('total_quantity', 7.5)->assertJsonPath('available_quantity', 4.5)->assertJsonPath('borrowed_quantity', 3)
+            ->assertJsonMissingPath('unit_price')->assertJsonMissingPath('total_value');
+
+        $this->assertDatabaseHas('stock_movements', ['stock_item_id' => $item->id, 'type' => 'stock_use', 'quantity' => 2.5, 'notes' => 'Inverter repair', 'created_by' => $admin->id]);
+        $this->assertSame('900.00', (string) $item->fresh()->unit_price);
+
+        // Borrowed quantity cannot be self used, and zero or negative use is rejected.
+        $this->actingAs($admin)->postJson("/api/stock/items/{$item->id}/use", ['quantity' => 5])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        $this->actingAs($admin)->postJson("/api/stock/items/{$item->id}/use", ['quantity' => 0])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        $this->actingAs($admin)->postJson("/api/stock/items/{$item->id}/use", ['quantity' => -1])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        $this->assertSame('7.50', (string) $item->fresh()->total_quantity);
+
+        $this->actingAs($admin)->getJson('/api/stock/items')->assertOk()
+            ->assertJsonMissingPath('summary.total_value')
+            ->assertJsonPath('items.0.movements.0.type', 'stock_use')
+            ->assertJsonPath('items.0.movements.0.notes', 'Inverter repair')
+            ->assertJsonMissingPath('items.0.movements.0.unit_price');
     }
 
     private function admin(string $companyName): User

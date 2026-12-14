@@ -15,7 +15,6 @@ class AddStockRequest extends FormRequest
     {
         return [
             'quantity' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:9999999999999.99'],
-            'unit_price' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999999.99'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }

@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {Activity, BarChart3, Boxes, Building2, CalendarCheck2, Camera, ChevronRight, ClipboardPlus, Clock3, CloudSun, Film, Gauge, Globe, IndianRupee, LogOut, Menu, Phone, Receipt, Sparkles, Split, Sun, UserCheck, Users, WalletCards, X, Zap} from 'lucide-react';
+import {Activity, BarChart3, Boxes, Building2, CalendarCheck2, ChevronRight, ClipboardPlus, Clock3, CloudSun, Gauge, Globe, IndianRupee, LogOut, Menu, Phone, Receipt, Sparkles, Split, Sun, UserCheck, Users, WalletCards, X, Zap} from 'lucide-react';
 import {api, logout} from '../api';
 import MobileAppView from './MobileAppView';
 import NotificationPermissionModal from './NotificationPermissionModal';
@@ -317,8 +317,6 @@ export default function AppShell({user, page, setPage, companies, companyId, set
         ['dashboard', `⚡ ${t('liveSolar')}`, Zap],
         can('enter_readings') && ['entry', t('dailyEntry'), ClipboardPlus],
         can('view_reports') && ['reports', t('reports'), BarChart3],
-        ['gallery', t('gallery'), Camera],
-        ['reels', t('reels'), Film],
         (isAdminOrOwner || can('view_expenses')) && ['expenses', t('expenses'), IndianRupee],
         (isAdminOrOwner || can('view_expenses')) && ['rnsk-expenses', t('rnskExpenses', 'RNSK ખર્ચા'), Split],
         (isAdminOrOwner || can('view_today_bill')) && ['today-bill', t('todayBill', 'દૈનિક બિલ & લોસ'), Zap],
@@ -341,8 +339,6 @@ export default function AppShell({user, page, setPage, companies, companyId, set
         dashboard: ['Live Solar Generation & Real-Time Flow', companyId === 'all' ? 'All Companies Live Sync' : activeCompany?.name],
         entry: ['Daily reading entry', activeCompany?.name || 'All Plants Daily Entry'],
         reports: ['Reports', companyId === 'all' ? 'All companies combined' : activeCompany?.name],
-        gallery: ['Plant Photo Gallery', 'Daily scheduled inspection records and photo log'],
-        reels: ['Plant Solar Reels', 'Cinematic video hub with auto slow-mo, trending beats & Instagram share'],
         expenses: ['Shared expenses', 'Company-wise balances and settlements'],
         'rnsk-expenses': ['RNSK Expenses & Allocations', 'Dynamic partner company % splits, ledger and settlements'],
         'today-bill': ['દૈનિક બિલ અને ૬૬KV લોસ મોનિટરિંગ', 'ઇન્વર્ટર $\rightarrow$ મીટર આંતરિક લોસ, ૬૬ kV લાઇન લોસ (૬.૫%) અને રોજનું અંદાજિત બિલ'],

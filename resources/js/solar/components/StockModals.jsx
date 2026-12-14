@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {Camera, Check, ChevronLeft, ChevronRight, HandCoins, Package, PackagePlus, RotateCcw, Sparkles, User, X} from 'lucide-react';
+import {Camera, Check, ChevronLeft, ChevronRight, HandCoins, Package, PackageMinus, PackagePlus, RotateCcw, Sparkles, User, X} from 'lucide-react';
 import {api} from '../api';
 import {fixedTwo, number, shortDate} from '../format';
 import {DatePicker, Field} from './Common';
@@ -41,7 +41,6 @@ export function StockItemModal({item, onClose, onSaved}) {
     const [step, setStep] = useState(1);
     const [form, setForm] = useState(item ? {...item} : {
         name: '',
-        unit_price: '',
         opening_quantity: '',
         low_stock_threshold: '0.00',
         notes: '',
@@ -72,7 +71,7 @@ export function StockItemModal({item, onClose, onSaved}) {
         }
     };
 
-    const step1Valid = Boolean(form.name?.trim() && Number(form.unit_price) >= 0);
+    const step1Valid = Boolean(form.name?.trim());
     const step2Valid = Boolean((item?.id || Number(form.opening_quantity) >= 0) && Number(form.low_stock_threshold) >= 0);
 
     const save = async event => {
@@ -83,7 +82,6 @@ export function StockItemModal({item, onClose, onSaved}) {
         const body = new FormData();
         if (item?.id) body.append('id', item.id);
         body.append('name', form.name);
-        body.append('unit_price', fixedTwo(form.unit_price));
         if (!item?.id) body.append('opening_quantity', fixedTwo(form.opening_quantity));
         body.append('low_stock_threshold', fixedTwo(form.low_stock_threshold));
         body.append('active', form.active ? '1' : '0');
@@ -130,19 +128,6 @@ export function StockItemModal({item, onClose, onSaved}) {
                                     maxLength="150"
                                     required
                                     autoFocus
-                                />
-                            </Field>
-                            <Field label="Unit Price (₹ per unit)">
-                                <input
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    inputMode="decimal"
-                                    value={form.unit_price}
-                                    placeholder="0.00"
-                                    onChange={event => setForm({...form, unit_price: event.target.value})}
-                                    onBlur={event => setForm(current => ({...current, unit_price: fixedTwo(event.target.value)}))}
-                                    required
                                 />
                             </Field>
                             <Field label="Notes / Specification (optional)">
@@ -240,10 +225,6 @@ export function StockItemModal({item, onClose, onSaved}) {
                                     <span>Item Name</span>
                                     <b>{form.name}</b>
                                 </div>
-                                <div className="wizard-alloc-row">
-                                    <span>Unit Price</span>
-                                    <b>₹{number(form.unit_price)}</b>
-                                </div>
                                 {!item && (
                                     <div className="wizard-alloc-row">
                                         <span>Opening Quantity</span>
@@ -304,7 +285,7 @@ export function StockItemModal({item, onClose, onSaved}) {
 }
 
 export function AddStockModal({item, onClose, onSaved}) {
-    const [form, setForm] = useState({quantity: '', unit_price: fixedTwo(item.unit_price), notes: ''});
+    const [form, setForm] = useState({quantity: '', notes: ''});
     const [message, setMessage] = useState('');
     const [busy, setBusy] = useState(false);
 
@@ -317,8 +298,7 @@ export function AddStockModal({item, onClose, onSaved}) {
                 method: 'POST',
                 body: JSON.stringify({
                     ...form,
-                    quantity: fixedTwo(form.quantity),
-                    unit_price: fixedTwo(form.unit_price)
+                    quantity: fixedTwo(form.quantity)
                 })
             });
             await onSaved('Stock quantity added successfully.');
@@ -349,24 +329,13 @@ export function AddStockModal({item, onClose, onSaved}) {
                             autoFocus
                         />
                     </Field>
-                    <Field label="Purchase Unit Price (₹)">
-                        <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            inputMode="decimal"
-                            value={form.unit_price}
-                            onChange={event => setForm({...form, unit_price: event.target.value})}
-                            required
-                        />
-                    </Field>
                 </div>
-                <Field label="Purchase Note / Supplier Reference">
+                <Field label="Note (optional)">
                     <textarea
                         rows="2"
                         value={form.notes}
                         onChange={event => setForm({...form, notes: event.target.value})}
-                        placeholder="Invoice # or supplier details..."
+                        placeholder="Where did this stock come from?"
                     />
                 </Field>
                 {message && <div className="error">{message}</div>}
@@ -374,6 +343,72 @@ export function AddStockModal({item, onClose, onSaved}) {
                     <button type="button" className="secondary" onClick={onClose}>Cancel</button>
                     <button className="primary" disabled={busy}>
                         <PackagePlus size={16}/> Add quantity
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
+export function UseStockModal({item, onClose, onSaved}) {
+    const [form, setForm] = useState({quantity: '', notes: ''});
+    const [message, setMessage] = useState('');
+    const [busy, setBusy] = useState(false);
+    const quantity = Number(form.quantity);
+    const tooMuch = quantity > Number(item.available_quantity);
+
+    const save = async event => {
+        event.preventDefault();
+        setBusy(true);
+        setMessage('');
+        try {
+            await api(`stock/items/${item.id}/use`, {
+                method: 'POST',
+                body: JSON.stringify({...form, quantity: fixedTwo(form.quantity)})
+            });
+            await onSaved('Stock use recorded successfully.');
+        } catch (error) {
+            setMessage(error.message);
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className="modal-backdrop">
+            <form className="modal compact-stock-modal" onSubmit={save}>
+                <ModalHead
+                    title="Use stock"
+                    detail={`${item.name} · Available: ${number(item.available_quantity)} units`}
+                    onClose={onClose}
+                />
+                <Field label="Quantity Used">
+                    <input
+                        type="number"
+                        min="0.01"
+                        max={item.available_quantity}
+                        step="0.01"
+                        inputMode="decimal"
+                        value={form.quantity}
+                        onChange={event => setForm({...form, quantity: event.target.value})}
+                        required
+                        autoFocus
+                    />
+                    {tooMuch && <div style={{color: '#dc2626', fontSize: '12px', fontWeight: 700, marginTop: '4px'}}>Only {number(item.available_quantity)} units are available.</div>}
+                    {quantity > 0 && !tooMuch && <small style={{display: 'block', color: '#64748b', marginTop: '4px'}}>Remaining after use: <b>{number(item.available_quantity - quantity)} units</b></small>}
+                </Field>
+                <Field label="Reason / Note (optional)">
+                    <textarea
+                        rows="2"
+                        value={form.notes}
+                        onChange={event => setForm({...form, notes: event.target.value})}
+                        placeholder="Where was this stock used?"
+                    />
+                </Field>
+                {message && <div className="error">{message}</div>}
+                <div className="form-actions">
+                    <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+                    <button className="primary" disabled={busy || tooMuch || !(quantity > 0)}>
+                        <PackageMinus size={16}/> Record use
                     </button>
                 </div>
             </form>
@@ -744,18 +779,16 @@ export function StockPhotoModal({photo, onClose}) {
 }
 
 export function StockItemDetailModal({item, onClose}) {
-    const movementLabel = type => type === 'opening' ? 'Opening stock' : type === 'stock_in' ? 'Stock added' : type.replaceAll('_', ' ');
+    const movementLabel = type => type === 'opening' ? 'Opening stock' : type === 'stock_in' ? 'Stock added' : type === 'stock_use' ? 'Stock used' : type.replaceAll('_', ' ');
 
     return (
         <div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
             <div className="modal stock-history-modal" role="dialog" aria-modal="true">
-                <ModalHead title={`${item.name} history`} detail="Opening stock and every later stock addition." onClose={onClose}/>
+                <ModalHead title={`${item.name} history`} detail="Every stock addition and self use, newest first." onClose={onClose}/>
                 <div className="stock-detail-grid">
                     <span><small>Total quantity</small><b>{number(item.total_quantity)}</b></span>
                     <span><small>Available</small><b>{number(item.available_quantity)}</b></span>
                     <span><small>Borrowed</small><b>{number(item.borrowed_quantity)}</b></span>
-                    <span><small>Unit price</small><b>₹{number(item.unit_price)}</b></span>
-                    <span><small>Total value</small><b>₹{number(item.total_value)}</b></span>
                     <span><small>Status</small><b>{item.active ? item.is_low_stock ? 'Low stock' : 'Active' : 'Inactive'}</b></span>
                 </div>
                 {item.notes && <div className="info-banner">{item.notes}</div>}
@@ -765,10 +798,10 @@ export function StockItemDetailModal({item, onClose}) {
                         {item.movements.map(row => (
                             <div key={row.id}>
                                 <span>
-                                    <b>{movementLabel(row.type)} · {number(row.quantity)}</b>
+                                    <b>{movementLabel(row.type)} · {row.type === 'stock_use' ? '-' : '+'}{number(row.quantity)}</b>
                                     <small>{shortDate(row.created_at)} · by {row.creator?.name || 'Unknown'}</small>
                                 </span>
-                                <p>₹{number(row.unit_price)} each{row.notes ? ` · ${row.notes}` : ''}</p>
+                                <p>{row.notes || 'No note'}</p>
                             </div>
                         ))}
                     </div>

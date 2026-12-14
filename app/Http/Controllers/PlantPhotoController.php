@@ -191,24 +191,6 @@ class PlantPhotoController extends Controller
     }
 
     /**
-     * View gallery photos for Super Admin & Company Admin.
-     */
-    public function gallery(Request $request)
-    {
-        $user = $request->user();
-        $date = $request->query('date');
-        $taskId = $request->query('task_id') ? (int) $request->query('task_id') : null;
-
-        // Role scoping
-        $companyId = ($user->role === 'super_admin' || empty($user->company_id))
-            ? ($request->query('company_id') ? (int) $request->query('company_id') : null)
-            : (int) $user->company_id;
-
-        $data = $this->photoService->getGalleryData($date, $companyId, $taskId);
-        return response()->json($data);
-    }
-
-    /**
      * Stream compressed photo binary with multi-path fallback and resilient caching.
      */
     public function image(PlantPhoto $photo)

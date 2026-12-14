@@ -18,7 +18,6 @@ import {
     CheckCircle,
     Download,
     Factory,
-    Film,
     Home,
     IndianRupee,
     Leaf,
@@ -42,7 +41,6 @@ import {
     Droplets,
     X,
     Zap,
-    Camera,
     Power,
     History,
     Sliders,
@@ -930,8 +928,6 @@ export default function MobileAppView({
                         </button>
                         <h3 className="mobile-subpage-title">
                             {{
-                                'gallery': currentLang === 'en' ? 'Plant Gallery' : 'પ્લાન્ટ ગેલેરી',
-                                'reels': currentLang === 'en' ? 'Reels Hub' : 'રીલ્સ હબ',
                                 'expenses': currentLang === 'en' ? 'Shared Expenses' : 'સામાયિક ખર્ચ',
                                 'rnsk-expenses': currentLang === 'en' ? 'RNSK Expenses' : 'RNSK ખર્ચ & લેતી-દેતી',
                                 'billing': currentLang === 'en' ? 'Solar Billing' : 'સોલાર બિલિંગ & લેજર',
@@ -2321,21 +2317,6 @@ export default function MobileAppView({
                                     </button>
                                 )}
 
-                                <button
-                                    type="button"
-                                    className="radial-item-btn"
-                                    onClick={() => {
-                                        triggerHaptic([30]);
-                                        setRadialHubOpen(false);
-                                        setPage('gallery');
-                                    }}
-                                >
-                                    <span>{currentLang === 'en' ? '📸 Plant Photos / Camera' : '📸 પ્લાન્ટ ફોટો / કેમેરા'}</span>
-                                    <div className="radial-icon-circle" style={{background: '#3b82f6'}}>
-                                        <Camera size={15}/>
-                                    </div>
-                                </button>
-
                                 {can('view_reports') && (
                                     <button
                                         type="button"
@@ -2371,7 +2352,7 @@ export default function MobileAppView({
             )}
 
             {/* 7. MODERN FLOATING BOTTOM NAVIGATION BAR WITH HAPTIC TOUCH & AUDIO TICK */}
-            {page !== 'reels' && (
+            {(
                 <nav className="mobile-bottom-navbar">
                     <button
                         type="button"
@@ -2430,19 +2411,6 @@ export default function MobileAppView({
                             <span>{t('reports')}</span>
                         </button>
                     )}
-
-                    <button
-                        type="button"
-                        data-page="gallery"
-                        className={`bnav-item ${page === 'gallery' ? 'active' : ''}`}
-                        onClick={() => {
-                            playNavClickSound();
-                            setPage('gallery');
-                        }}
-                    >
-                        <Camera size={19}/>
-                        <span>{t('gallery')}</span>
-                    </button>
 
                     <button
                         type="button"
@@ -2801,46 +2769,6 @@ export default function MobileAppView({
                                     </div>
                                 </button>
                             )}
-
-                            {/* 1. Plant Gallery */}
-                            <button
-                                type="button"
-                                className="dmenu-card"
-                                onClick={() => { setPage('gallery'); setMoreMenuOpen(false); }}
-                            >
-                                <div className="dmenu-card-top">
-                                    <div className="dmenu-bubble" style={{background: '#f0fdfa', color: '#0d9488'}}>
-                                        <Camera size={19}/>
-                                    </div>
-                                    <ChevronRight size={14} className="dmenu-chevron"/>
-                                </div>
-                                <div className="dmenu-card-title">
-                                    {currentLang === 'en' ? 'Plant Gallery' : 'પ્લાન્ટ ગેલેરી'}
-                                </div>
-                                <div className="dmenu-card-sub">
-                                    {currentLang === 'en' ? 'Photos & Media' : 'ઇન્સ્પેક્શન ફોટા'}
-                                </div>
-                            </button>
-
-                            {/* 2. Reels Hub */}
-                            <button
-                                type="button"
-                                className="dmenu-card"
-                                onClick={() => { setPage('reels'); setMoreMenuOpen(false); }}
-                            >
-                                <div className="dmenu-card-top">
-                                    <div className="dmenu-bubble" style={{background: '#f0fdfa', color: '#0d9488'}}>
-                                        <Film size={19}/>
-                                    </div>
-                                    <ChevronRight size={14} className="dmenu-chevron"/>
-                                </div>
-                                <div className="dmenu-card-title">
-                                    {currentLang === 'en' ? 'Reels Hub' : 'રીલ્સ હબ'}
-                                </div>
-                                <div className="dmenu-card-sub">
-                                    {currentLang === 'en' ? 'Short Videos' : 'પ્લાન્ટ વિડીયો ક્લિપ્સ'}
-                                </div>
-                            </button>
 
                             {/* 3. Shared Expenses */}
                             {(isSuperAdmin || user.role === 'company_admin' || can('view_expenses')) && (

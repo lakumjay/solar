@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\AddStockRequest;
 use App\Http\Requests\SaveStockItemRequest;
+use App\Http\Requests\UseStockRequest;
 use App\Models\StockItem;
 use App\Services\SolarAccessService;
 use App\Services\StockService;
@@ -33,6 +34,13 @@ class StockItemController extends Controller
         $this->access->requirePermission($request, 'manage_stock');
 
         return $this->stock->addStock($stockItem, $request->validated(), $request->user());
+    }
+
+    public function useStock(UseStockRequest $request, StockItem $stockItem): array
+    {
+        $this->access->requirePermission($request, 'manage_stock');
+
+        return $this->stock->useStock($stockItem, $request->validated(), $request->user());
     }
 
     public function image(Request $request, StockItem $stockItem)

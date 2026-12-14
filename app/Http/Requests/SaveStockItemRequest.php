@@ -20,7 +20,6 @@ class SaveStockItemRequest extends FormRequest
             'id' => ['nullable', 'integer', 'exists:stock_items,id'],
             'name' => ['required', 'string', 'max:150', Rule::unique('stock_items')->ignore($itemId)],
             'image' => [$itemId ? 'nullable' : 'required', 'image', 'mimes:jpeg,png,webp', 'max:5120'],
-            'unit_price' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999999.99'],
             'opening_quantity' => [$itemId ? 'nullable' : 'required', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999999.99'],
             'low_stock_threshold' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999999.99'],
             'notes' => ['nullable', 'string', 'max:2000'],
