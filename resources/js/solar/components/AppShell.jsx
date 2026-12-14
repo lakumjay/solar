@@ -3,7 +3,6 @@ import {Activity, BarChart3, Boxes, Building2, CalendarCheck2, ChevronRight, Cli
 import {api, logout} from '../api';
 import MobileAppView from './MobileAppView';
 import NotificationPermissionModal from './NotificationPermissionModal';
-import AppSplashScreen from './AppSplashScreen';
 import MilestoneCelebrationModal from './MilestoneCelebrationModal';
 import VoiceCallModal, {unlockVoiceCallAudio} from './VoiceCallModal';
 import EmergencyIncomingCallModal from './EmergencyIncomingCallModal';
@@ -20,13 +19,6 @@ export default function AppShell({user, page, setPage, companies, companyId, set
             return cached ? JSON.parse(cached) : null;
         } catch (e) {
             return null;
-        }
-    });
-    const [showSplash, setShowSplash] = useState(() => {
-        try {
-            return !sessionStorage.getItem('solarflow_splash_shown');
-        } catch (e) {
-            return true;
         }
     });
     const [showVoiceCall, setShowVoiceCall] = useState(false);
@@ -378,24 +370,8 @@ export default function AppShell({user, page, setPage, companies, companyId, set
         setMenuOpen(false);
     };
 
-    const handleFinishSplash = () => {
-        try {
-            sessionStorage.setItem('solarflow_splash_shown', 'true');
-        } catch (e) {}
-        setShowSplash(false);
-    };
-
     return (
         <>
-            {showSplash && (
-                <AppSplashScreen
-                    user={user}
-                    activeCompany={activeCompany}
-                    liveData={liveSolarData}
-                    onFinish={handleFinishSplash}
-                />
-            )}
-
             <MilestoneCelebrationModal
                 user={user}
                 activeCompany={activeCompany}
