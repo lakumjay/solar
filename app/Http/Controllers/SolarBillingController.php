@@ -956,6 +956,10 @@ class SolarBillingController extends Controller
         // All active companies (needed for 66kV substation tally regardless of filter)
         $allCompanies = Company::where('active', 1)->orderBy('id')->get(['id', 'name']);
 
+        $latestAvailableDate = DailyReading::whereIn('company_id', $companies->pluck('id'))
+            ->max('reading_date');
+        $latestAvailableDate = $latestAvailableDate ? Carbon::parse($latestAvailableDate)->format('Y-m-d') : null;
+
         // Precompute dynamic unit rates for each company for the selectedMonth
         $companyRates = [];
         foreach ($allCompanies as $ac) {
@@ -975,6 +979,8 @@ class SolarBillingController extends Controller
         $day66kLossTotal = 0;
         $day66kCreditTotal = 0;
         $dayEstimatedAmountTotal = 0;
+        $dayMeterExcessTotal = 0;
+        $dayRateConfirmed = true;
 
         // Calculate ALL 3 companies combined for 66kV Substation tally (regardless of filter)
         $allCompaniesDayCreditTotal = 0;
@@ -991,9 +997,17 @@ class SolarBillingController extends Controller
         foreach ($companies as $comp) {
             $r = $dayReadings->firstWhere('company_id', $comp->id);
             $invGen = $r ? (float) $r->outputs->sum('generation') : 0.0;
-            $plantExport = $r ? (float) ($r->plant_export_unit ?? 0.0) : 0.0;
+            $hasMeterData = $r && $r->plant_export_unit !== null;
+            $plantExport = $hasMeterData ? (float) $r->plant_export_unit : 0.0;
+            $hasInverterData = $r && $invGen > 0;
+            $meterExcess = ($hasInverterData && $hasMeterData) ? max(0.0, round($plantExport - $invGen, 2)) : 0.0;
+            $warnings = [];
+            if (!$r) $warnings[] = 'no_reading';
+            if ($r && !$hasInverterData) $warnings[] = 'inverter_pending';
+            if ($r && !$hasMeterData) $warnings[] = 'meter_pending';
+            if ($meterExcess > 0) $warnings[] = 'meter_exceeds_inverter';
 
-            $intLoss = max(0.0, round($invGen - $plantExport, 2));
+            $intLoss = ($hasInverterData && $hasMeterData) ? max(0.0, round($invGen - $plantExport, 2)) : 0.0;
             $intLossPct = $invGen > 0 ? round(($intLoss / $invGen) * 100, 2) : 0.0;
 
             $loss66k = round($plantExport * ($lineLossPct / 100.0), 2);
@@ -1005,15 +1019,19 @@ class SolarBillingController extends Controller
             $compCreditedRate = $rateInfo['credited_rate'];
             $compPlantRate = $rateInfo['plant_rate'];
 
-            // Estimated bill: Credited units * Credited rate (or Plant export * Plant rate)
-            $estAmount = round($credit66k * $compCreditedRate, 2);
+            // A tariff fallback is not a confirmed plant/month rate, so never
+            // present it as a bill. Saved bills and statement rates only.
+            $rateConfirmed = $rateInfo['basis'] !== 'tariff_derived';
+            if (!$rateConfirmed) $dayRateConfirmed = false;
+            $estAmount = ($rateConfirmed && $hasMeterData) ? round($credit66k * $compCreditedRate, 2) : null;
 
             $dayInvTotal += $invGen;
             $dayPlantTotal += $plantExport;
             $dayIntLossTotal += $intLoss;
             $day66kLossTotal += $loss66k;
             $day66kCreditTotal += $credit66k;
-            $dayEstimatedAmountTotal += $estAmount;
+            $dayEstimatedAmountTotal += $estAmount ?? 0;
+            $dayMeterExcessTotal += $meterExcess;
 
             $companyDayStats[] = [
                 'company_id' => $comp->id,
@@ -1026,9 +1044,15 @@ class SolarBillingController extends Controller
                 'total_loss_units' => $totalLoss,
                 'total_loss_pct' => $totalLossPct,
                 'credited_66k_units' => $credit66k,
-                'effective_rate' => $compCreditedRate,
-                'effective_rate_credited' => $compCreditedRate,
-                'effective_rate_plant' => $compPlantRate,
+                'has_reading' => (bool) $r,
+                'has_inverter_data' => (bool) $hasInverterData,
+                'has_meter_data' => (bool) $hasMeterData,
+                'meter_excess_units' => $meterExcess,
+                'warnings' => $warnings,
+                'effective_rate' => $rateConfirmed ? $compCreditedRate : null,
+                'effective_rate_credited' => $rateConfirmed ? $compCreditedRate : null,
+                'effective_rate_plant' => $rateConfirmed ? $compPlantRate : null,
+                'rate_confirmed' => $rateConfirmed,
                 'rate_basis' => $rateInfo['basis'],
                 'estimated_amount' => $estAmount,
                 'outputs' => $r ? $r->outputs->map(fn($o) => [
@@ -1063,6 +1087,12 @@ class SolarBillingController extends Controller
         $monthEstimatedAmountTotal = 0;
         $monthSubRecordedTotal = 0;
         $monthAll3CreditTotal = 0;
+        $monthMeterExcessTotal = 0;
+        $monthWarningDays = 0;
+        $monthRateConfirmed = true;
+        foreach ($companies as $rateCompany) {
+            if (($companyRates[$rateCompany->id]['basis'] ?? null) === 'tariff_derived') $monthRateConfirmed = false;
+        }
 
         foreach ($groupedByDate as $dStr => $rList) {
             $dInv = 0;
@@ -1084,14 +1114,17 @@ class SolarBillingController extends Controller
             foreach ($companies as $comp) {
                 $r = $rList->firstWhere('company_id', $comp->id);
                 $cInv = $r ? (float) $r->outputs->sum('generation') : 0.0;
-                $cPlant = $r ? (float) ($r->plant_export_unit ?? 0.0) : 0.0;
+                $cHasMeter = $r && $r->plant_export_unit !== null;
+                $cPlant = $cHasMeter ? (float) $r->plant_export_unit : 0.0;
+                $cMeterExcess = ($cInv > 0 && $cHasMeter) ? max(0.0, round($cPlant - $cInv, 2)) : 0.0;
 
-                $cIntLoss = max(0.0, round($cInv - $cPlant, 2));
+                $cIntLoss = ($cInv > 0 && $cHasMeter) ? max(0.0, round($cInv - $cPlant, 2)) : 0.0;
                 $c66kLoss = round($cPlant * ($lineLossPct / 100.0), 2);
                 $c66kCred = round($cPlant * $creditFactor, 2);
 
                 $rInfo = $companyRates[$comp->id] ?? $this->deriveDynamicCompanyRates($comp, $selectedMonth, $creditFactor);
-                $cEst = round($c66kCred * $rInfo['credited_rate'], 2);
+                $cRateConfirmed = $rInfo['basis'] !== 'tariff_derived';
+                $cEst = ($cRateConfirmed && $cHasMeter) ? round($c66kCred * $rInfo['credited_rate'], 2) : null;
 
                 $dInv += $cInv;
                 $dPlant += $cPlant;
@@ -1102,19 +1135,25 @@ class SolarBillingController extends Controller
                     'internal_loss' => $cIntLoss,
                     'line_loss_66k' => $c66kLoss,
                     'credit_66k' => $c66kCred,
-                    'effective_rate_credited' => $rInfo['credited_rate'],
-                    'effective_rate_plant' => $rInfo['plant_rate'],
+                    'meter_excess' => $cMeterExcess,
+                    'has_meter_data' => (bool) $cHasMeter,
+                    'effective_rate_credited' => $cRateConfirmed ? $rInfo['credited_rate'] : null,
+                    'effective_rate_plant' => $cRateConfirmed ? $rInfo['plant_rate'] : null,
                     'amount' => $cEst
                 ];
             }
 
-            $dIntLoss = max(0.0, round($dInv - $dPlant, 2));
+            // Sum per plant. Clamping the combined total hid a plant whose
+            // meter export was above its inverter generation.
+            $dIntLoss = round(array_sum(array_column($dCompData, 'internal_loss')), 2);
+            $dMeterExcess = round(array_sum(array_column($dCompData, 'meter_excess')), 2);
+            if ($dMeterExcess > 0) $monthWarningDays++;
             $dIntLossPct = $dInv > 0 ? round(($dIntLoss / $dInv) * 100, 2) : 0.0;
             $d66kLoss = round($dPlant * ($lineLossPct / 100.0), 2);
             $d66kCred = round($dPlant * $creditFactor, 2);
             $dTotalLoss = round($dIntLoss + $d66kLoss, 2);
             $dTotalLossPct = $dInv > 0 ? round(($dTotalLoss / $dInv) * 100, 2) : 0.0;
-            $dAmount = round(array_sum(array_column($dCompData, 'amount')), 2);
+            $dAmount = $monthRateConfirmed ? round(array_sum(array_map(fn($v) => $v ?? 0, array_column($dCompData, 'amount'))), 2) : null;
             $dKast = max(0.0, round($dSub - $dAll3Cred, 2));
 
             $monthInvTotal += $dInv;
@@ -1122,7 +1161,8 @@ class SolarBillingController extends Controller
             $monthIntLossTotal += $dIntLoss;
             $month66kLossTotal += $d66kLoss;
             $month66kCreditTotal += $d66kCred;
-            $monthEstimatedAmountTotal += $dAmount;
+            $monthEstimatedAmountTotal += $dAmount ?? 0;
+            $monthMeterExcessTotal += $dMeterExcess;
             $monthSubRecordedTotal += $dSub;
 
             $dailyHistory[] = [
@@ -1135,7 +1175,8 @@ class SolarBillingController extends Controller
                 'total_loss' => $dTotalLoss,
                 'total_loss_pct' => $dTotalLossPct,
                 'credit_66k' => round($d66kCred, 2),
-                'amount' => round($dAmount, 2),
+                'meter_excess' => $dMeterExcess,
+                'amount' => $dAmount,
                 'sub_recorded' => round($dSub, 2),
                 'kastbhanjan_derived' => round($dKast, 2),
                 'companies' => $dCompData
@@ -1143,9 +1184,8 @@ class SolarBillingController extends Controller
         }
 
         // Available months list for dropdown
-        $availableMonths = DailyReading::select(DB::raw("DISTINCT DATE_FORMAT(reading_date, '%Y-%m') as ym"))
-            ->orderBy('ym', 'desc')
-            ->pluck('ym')
+        $availableMonths = DailyReading::orderByDesc('reading_date')->pluck('reading_date')
+            ->map(fn($d) => Carbon::parse($d)->format('Y-m'))->unique()->values()
             ->map(function ($ym) {
                 return [
                     'key' => $ym,
@@ -1153,19 +1193,27 @@ class SolarBillingController extends Controller
                 ];
             });
 
-        $dayEffectiveRateCredited = $day66kCreditTotal > 0 ? round($dayEstimatedAmountTotal / $day66kCreditTotal, 4) : 5.31;
-        $dayEffectiveRatePlant = $dayPlantTotal > 0 ? round($dayEstimatedAmountTotal / $dayPlantTotal, 4) : 4.965;
-        $monthEffectiveRateCredited = $month66kCreditTotal > 0 ? round($monthEstimatedAmountTotal / $month66kCreditTotal, 4) : 5.31;
-        $monthEffectiveRatePlant = $monthPlantTotal > 0 ? round($monthEstimatedAmountTotal / $monthPlantTotal, 4) : 4.965;
+        $dayEffectiveRateCredited = ($dayRateConfirmed && $day66kCreditTotal > 0) ? round($dayEstimatedAmountTotal / $day66kCreditTotal, 4) : null;
+        $dayEffectiveRatePlant = ($dayRateConfirmed && $dayPlantTotal > 0) ? round($dayEstimatedAmountTotal / $dayPlantTotal, 4) : null;
+        $monthEffectiveRateCredited = ($monthRateConfirmed && $month66kCreditTotal > 0) ? round($monthEstimatedAmountTotal / $month66kCreditTotal, 4) : null;
+        $monthEffectiveRatePlant = ($monthRateConfirmed && $monthPlantTotal > 0) ? round($monthEstimatedAmountTotal / $monthPlantTotal, 4) : null;
+        $dayHasData = collect($companyDayStats)->contains('has_reading', true);
+        $dayIsPartial = $dayHasData && collect($companyDayStats)->contains(fn($c) => !empty($c['warnings']));
 
         return response()->json([
             'selected_date' => $selectedDate,
             'selected_month' => $selectedMonth,
+            'latest_available_date' => $latestAvailableDate,
+            'daily_sync_time' => '20:05',
             'line_loss_pct' => $lineLossPct,
             'effective_rate' => $monthEffectiveRateCredited,
             'effective_rate_credited' => $monthEffectiveRateCredited,
             'effective_rate_plant' => $monthEffectiveRatePlant,
             'day_summary' => [
+                'has_data' => $dayHasData,
+                'is_partial' => $dayIsPartial,
+                'meter_excess' => round($dayMeterExcessTotal, 2),
+                'rate_confirmed' => $dayRateConfirmed,
                 'inverter_total' => round($dayInvTotal, 2),
                 'plant_total' => round($dayPlantTotal, 2),
                 'internal_loss' => round($dayIntLossTotal, 2),
@@ -1177,7 +1225,7 @@ class SolarBillingController extends Controller
                 'all_companies_credited_66k' => round($allCompaniesDayCreditTotal, 2),
                 'effective_rate_credited' => $dayEffectiveRateCredited,
                 'effective_rate_plant' => $dayEffectiveRatePlant,
-                'estimated_amount' => round($dayEstimatedAmountTotal, 2),
+                'estimated_amount' => ($dayRateConfirmed && $dayHasData) ? round($dayEstimatedAmountTotal, 2) : null,
                 'sub_recorded' => round($daySubTotalRecorded, 2),
                 'kastbhanjan_derived' => $kastbhanjanDayCredit,
                 'tally_difference' => $tallyDifference,
@@ -1187,6 +1235,9 @@ class SolarBillingController extends Controller
                 'month' => $selectedMonth,
                 'month_label' => Carbon::parse($selectedMonth . '-01')->format('F Y'),
                 'days_count' => count($dailyHistory),
+                'meter_excess' => round($monthMeterExcessTotal, 2),
+                'warning_days' => $monthWarningDays,
+                'rate_confirmed' => $monthRateConfirmed,
                 'inverter_total' => round($monthInvTotal, 2),
                 'plant_total' => round($monthPlantTotal, 2),
                 'internal_loss' => round($monthIntLossTotal, 2),
@@ -1198,7 +1249,7 @@ class SolarBillingController extends Controller
                 'all_companies_credited_66k' => round($monthAll3CreditTotal, 2),
                 'effective_rate_credited' => $monthEffectiveRateCredited,
                 'effective_rate_plant' => $monthEffectiveRatePlant,
-                'estimated_amount' => round($monthEstimatedAmountTotal, 2),
+                'estimated_amount' => $monthRateConfirmed ? round($monthEstimatedAmountTotal, 2) : null,
                 'sub_recorded' => round($monthSubRecordedTotal, 2),
                 'kastbhanjan_derived' => max(0.0, round($monthSubRecordedTotal - $monthAll3CreditTotal, 2)),
                 'official_bill' => $this->deriveOfficialMonthlyBill($selectedMonth, $filterCompanyId, $creditFactor),
