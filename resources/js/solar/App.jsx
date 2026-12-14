@@ -1,9 +1,9 @@
 import React, {useEffect, useState, lazy, Suspense} from 'react';
-import {Sun} from 'lucide-react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Keyboard } from '@capacitor/keyboard';
 import {api} from './api';
 import AppShell from './components/AppShell';
+import SolarLoader from './components/SolarLoader';
 import { ErrorBoundary } from './components/ErrorWireCut';
 import { LanguageProvider } from './context/LanguageContext';
 import OfflineScreen from './components/OfflineScreen';
@@ -34,11 +34,7 @@ const CurtailmentLossPage = lazy(() => import('./pages/CurtailmentLossPage'));
 const AiHelpCenterPage = lazy(() => import('./pages/AiHelpCenterPage'));
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage'));
 
-const PageLoader = () => (
-    <div className="app-loading" style={{minHeight: '260px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', color: '#16a34a', fontWeight: 600}}>
-        <Sun className="spin" size={22}/> Loading…
-    </div>
-);
+const PageLoader = () => <SolarLoader inline/>;
 
 function AppContent() {
     const [user, setUser] = useState(undefined);
@@ -248,7 +244,7 @@ function AppContent() {
         };
     }, [user?.id]);
 
-    if (user === undefined) return <div className="app-loading"><Sun className="spin"/> Loading SolarFlow…</div>;
+    if (user === undefined) return <SolarLoader/>;
     if (!user) return (
         <ErrorBoundary>
             <Suspense fallback={<PageLoader/>}>
