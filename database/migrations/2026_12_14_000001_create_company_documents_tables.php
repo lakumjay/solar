@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Explicit short index names: MySQL identifiers max 64 chars, and
+        // the auto names for versions/pages were 67/69. hasTable guards let
+        // a rerun finish after a partial MySQL run (DDL is not transactional).
+        if (! Schema::hasTable('company_documents')) {
         Schema::create('company_documents', function (Blueprint $table) {
             $table->id();
             $table->foreignId('company_id')->constrained()->cascadeOnDelete();
@@ -25,7 +29,9 @@ return new class extends Migration
             $table->index(['company_id', 'expiry_date']);
             $table->index(['company_id', 'financial_year']);
         });
+        }
 
+        if (! Schema::hasTable('company_document_versions')) {
         Schema::create('company_document_versions', function (Blueprint $table) {
             $table->id();
             $table->foreignId('company_document_id')->constrained()->cascadeOnDelete();
@@ -48,20 +54,24 @@ return new class extends Migration
             $table->string('thumbnail_mime', 120)->nullable();
             $table->foreignId('uploaded_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
-            $table->unique(['company_document_id', 'version_number']);
+            $table->unique(['company_document_id', 'version_number'], 'cd_versions_doc_version_unique');
         });
+        }
 
+        if (! Schema::hasTable('company_document_pages')) {
         Schema::create('company_document_pages', function (Blueprint $table) {
             $table->id();
             $table->foreignId('company_document_version_id')->constrained()->cascadeOnDelete();
             $table->unsignedInteger('page_number');
             $table->longText('text')->nullable();
             $table->timestamps();
-            $table->unique(['company_document_version_id', 'page_number']);
+            $table->unique(['company_document_version_id', 'page_number'], 'cd_pages_version_page_unique');
         });
+        }
 
         // company_document_id is nullable with nullOnDelete so a
         // permanent_deleted audit row survives the document it describes.
+        if (! Schema::hasTable('company_document_audits')) {
         Schema::create('company_document_audits', function (Blueprint $table) {
             $table->id();
             $table->foreignId('company_document_id')->nullable()->constrained()->nullOnDelete();
@@ -71,9 +81,11 @@ return new class extends Migration
             $table->string('action', 40);
             $table->text('details')->nullable();
             $table->timestamps();
-            $table->index(['company_document_id', 'created_at']);
+            $table->index(['company_document_id', 'created_at'], 'cd_audits_doc_created_index');
         });
+        }
 
+        if (! Schema::hasTable('company_document_shares')) {
         Schema::create('company_document_shares', function (Blueprint $table) {
             $table->id();
             $table->foreignId('company_document_id')->constrained()->cascadeOnDelete();
@@ -83,7 +95,9 @@ return new class extends Migration
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
         });
+        }
 
+        if (! Schema::hasTable('company_document_user_flags')) {
         Schema::create('company_document_user_flags', function (Blueprint $table) {
             $table->id();
             $table->foreignId('company_document_id')->constrained()->cascadeOnDelete();
@@ -92,8 +106,9 @@ return new class extends Migration
             $table->boolean('favourite')->default(false);
             $table->timestamp('last_viewed_at')->nullable();
             $table->timestamps();
-            $table->unique(['company_document_id', 'user_id']);
+            $table->unique(['company_document_id', 'user_id'], 'cd_flags_doc_user_unique');
         });
+        }
     }
 
     public function down(): void
