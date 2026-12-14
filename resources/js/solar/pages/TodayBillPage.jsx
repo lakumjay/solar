@@ -24,15 +24,11 @@ import { api } from '../api';
 export default function TodayBillPage({ currentUser, companies = [], onNavigateBilling }) {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [selectedDate, setSelectedDate] = useState(() => {
-        const d = new Date();
-        return d.toISOString().split('T')[0];
-    });
-    const [selectedMonth, setSelectedMonth] = useState(() => {
-        const d = new Date();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        return `${d.getFullYear()}-${m}`;
-    });
+    // Daily readings save at 20:05, so opening on today showed an empty
+    // day as zero generation. No date means the API returns the latest
+    // date that actually has a reading.
+    const [selectedDate, setSelectedDate] = useState('');
+    const [selectedMonth, setSelectedMonth] = useState('');
     const [selectedCompanyId, setSelectedCompanyId] = useState('all');
     const [viewMode, setViewMode] = useState('daily'); // 'daily' | 'monthly'
     const [reportData, setReportData] = useState(null);
@@ -102,6 +98,15 @@ export default function TodayBillPage({ currentUser, companies = [], onNavigateB
     const dailyHistory = reportData?.daily_history || [];
     const availableMonths = reportData?.available_months || [];
 
+    const dayHasData = daySummary.has_data !== false;
+    const rateConfirmed = viewMode === 'daily' ? daySummary.rate_confirmed !== false : monthSummary.rate_confirmed !== false;
+    const latestDate = reportData?.latest_available_date;
+    const warningText = {
+        no_reading: 'રીડિંગ બાકી',
+        inverter_pending: 'ઇન્વર્ટર ડેટા બાકી',
+        meter_pending: 'મીટર રીડિંગ બાકી',
+        meter_exceeds_inverter: 'મીટર યુનિટ ઇન્વર્ટરથી વધુ, રીડિંગ ચકાસો',
+    };
     const officialBill = monthSummary?.official_bill;
     const isOfficialView = viewMode === 'monthly' && !!officialBill;
 
@@ -123,11 +128,11 @@ export default function TodayBillPage({ currentUser, companies = [], onNavigateB
 
     const displayRateCredited = isOfficialView 
         ? officialBill.rate_credited 
-        : (viewMode === 'daily' ? (daySummary.effective_rate_credited || reportData?.effective_rate_credited || 5.31) : (monthSummary.effective_rate_credited || reportData?.effective_rate_credited || 5.31));
+        : (viewMode === 'daily' ? (daySummary.effective_rate_credited || reportData?.effective_rate_credited ) : (monthSummary.effective_rate_credited || reportData?.effective_rate_credited ));
 
     const displayRatePlant = isOfficialView 
         ? officialBill.rate_plant 
-        : (viewMode === 'daily' ? (daySummary.effective_rate_plant || reportData?.effective_rate_plant || 4.965) : (monthSummary.effective_rate_plant || reportData?.effective_rate_plant || 4.965));
+        : (viewMode === 'daily' ? (daySummary.effective_rate_plant || reportData?.effective_rate_plant ) : (monthSummary.effective_rate_plant || reportData?.effective_rate_plant ));
 
     const handleExportCSV = () => {
         if (!dailyHistory.length) return;
@@ -522,7 +527,7 @@ export default function TodayBillPage({ currentUser, companies = [], onNavigateB
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                                 <span style={{ padding: '2px 7px', background: '#d1fae5', borderRadius: '5px', fontSize: '11px', color: '#047857', fontWeight: 700 }}>
-                                    યુનિટ દર: ₹{formatNum(viewMode === 'daily' ? (daySummary.effective_rate_credited || reportData?.effective_rate_credited) : (monthSummary.effective_rate_credited || reportData?.effective_rate_credited), 3)}/જમા (~₹{formatNum(viewMode === 'daily' ? (daySummary.effective_rate_plant || reportData?.effective_rate_plant) : (monthSummary.effective_rate_plant || reportData?.effective_rate_plant), 3)}/પ્લાન્ટ)
+                                    {rateConfirmed && displayRateCredited ? `યુનિટ દર: ₹${formatNum(displayRateCredited, 3)}/જમા` : 'આ મહિનાનો દર નક્કી નથી'}
                                 </span>
                             </div>
                         </div>
@@ -536,8 +541,39 @@ export default function TodayBillPage({ currentUser, companies = [], onNavigateB
                 </div>
             )}
 
+            {loading && <div className="tb-card" style={{ textAlign: 'center', color: '#64748b', fontWeight: 700 }}>ડેટા લોડ થાય છે...</div>}
+
+            {!loading && viewMode === 'daily' && !dayHasData && (
+                <div className="tb-card" style={{ background: '#fffbeb', borderColor: '#fde68a' }}>
+                    <div style={{ fontSize: '17px', fontWeight: 800, color: '#92400e' }}>આ તારીખનું ડેટા હજુ આવ્યું નથી</div>
+                    <p style={{ margin: '6px 0 12px', color: '#78350f', fontSize: '13.5px', lineHeight: 1.55 }}>
+                        દૈનિક ઇન્વર્ટર રીડિંગ રાતે ૮:૦૫ વાગ્યે સેવ થાય છે અને મીટર રીડિંગ ભર્યા પછી જ લોસનો હિસાબ બને છે. એટલે અહીં શૂન્ય જનરેશન કે શૂન્ય બિલ બતાવ્યું નથી.
+                        {latestDate ? ` છેલ્લું ડેટા ${latestDate} નું છે.` : ''}
+                    </p>
+                    {latestDate && latestDate !== selectedDate && (
+                        <button type="button" onClick={() => { setSelectedDate(latestDate); setSelectedMonth(latestDate.slice(0, 7)); }}
+                            style={{ padding: '10px 16px', border: 0, borderRadius: '10px', background: '#059669', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>
+                            છેલ્લું ડેટા જુઓ ({latestDate})
+                        </button>
+                    )}
+                </div>
+            )}
+
+            {!loading && viewMode === 'daily' && dayHasData && daySummary.is_partial && (
+                <div style={{ padding: '12px 16px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', color: '#92400e', marginBottom: '14px', fontSize: '13px', fontWeight: 650, lineHeight: 1.6 }}>
+                    ડેટા અધૂરું છે: {companyStats.filter(c => c.warnings?.length).map(c => `${c.company_name} (${c.warnings.map(w => warningText[w] || w).join(', ')})`).join(' · ')}
+                    {daySummary.meter_excess > 0 ? ` · મીટર વધારો ${formatNum(daySummary.meter_excess, 1)} યુનિટ લોસમાં છુપાવ્યો નથી.` : ''}
+                </div>
+            )}
+
+            {!loading && viewMode === 'monthly' && monthSummary.warning_days > 0 && (
+                <div style={{ padding: '12px 16px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', color: '#92400e', marginBottom: '14px', fontSize: '13px', fontWeight: 650 }}>
+                    {monthSummary.warning_days} દિવસ મીટર યુનિટ ઇન્વર્ટરથી વધુ છે (કુલ વધારો {formatNum(monthSummary.meter_excess, 1)} યુનિટ). એ દિવસોની રીડિંગ ચકાસો, લોસમાં આ વધારો છુપાવ્યો નથી.
+                </div>
+            )}
+
             {/* TOP METRIC SUMMARY CARDS */}
-            <div className="tb-metrics-grid">
+            {(viewMode !== 'daily' || dayHasData) && !loading && <div className="tb-metrics-grid">
                 {/* 1. Inverter Total */}
                 <div style={{ background: '#ffffff', borderRadius: '14px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#64748b', fontSize: '12px', fontWeight: 600, marginBottom: '6px' }}>
@@ -652,21 +688,21 @@ export default function TodayBillPage({ currentUser, companies = [], onNavigateB
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: 600, marginBottom: '6px', opacity: 0.9 }}>
                         <span>{isOfficialView ? 'PGVCL પાકું બિલ (Official)' : (viewMode === 'daily' ? 'આજનું અંદાજિત બિલ' : 'માસિક અંદાજિત બિલ')}</span>
                         <span style={{ padding: '3px 8px', background: 'rgba(255,255,255,0.22)', borderRadius: '6px', fontSize: '10.5px', fontWeight: 700 }}>
-                            ₹{formatNum(displayRateCredited, 3)}/જમા
+                            {displayRateCredited ? `₹${formatNum(displayRateCredited, 3)}/જમા` : 'દર બાકી'}
                         </span>
                     </div>
                     <div style={{ fontSize: '24px', fontWeight: 900, letterSpacing: '-0.5px' }}>
-                        {formatINR(displayAmount)}
+                        {displayAmount === null || displayAmount === undefined ? 'દર નક્કી નથી' : formatINR(displayAmount)}
                     </div>
                     <div style={{ fontSize: '11px', opacity: 0.85, marginTop: '4px', display: 'flex', justifyContent: 'space-between' }}>
                         <span>{isOfficialView ? 'PGVCL આખરી સત્તાવાર બિલ રકમ' : (viewMode === 'daily' ? 'આજના ઉત્પાદનનું બિલ મૂલ્ય' : 'આ મહિનાનું પાકું સંચિત બિલ')}</span>
-                        <span>~₹{formatNum(displayRatePlant, 3)}/પ્લાન્ટ</span>
+                        <span>{displayRatePlant ? `~₹${formatNum(displayRatePlant, 3)}/પ્લાન્ટ` : 'પ્લાન્ટ અને મહિના પ્રમાણે દર જોઈએ'}</span>
                     </div>
                 </div>
-            </div>
+            </div>}
 
             {/* COMPANY-WISE BREAKDOWN CARDS (FOR SELECTED DAY) */}
-            {viewMode === 'daily' && (
+            {viewMode === 'daily' && dayHasData && (
                 <div style={{ marginBottom: '24px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
                         <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#1e293b' }}>
@@ -677,7 +713,7 @@ export default function TodayBillPage({ currentUser, companies = [], onNavigateB
                         </span>
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '16px' }}>
                         {companyStats.map((comp) => (
                             <div key={comp.company_id} style={{
                                 background: '#ffffff',
@@ -692,15 +728,15 @@ export default function TodayBillPage({ currentUser, companies = [], onNavigateB
                                             {comp.company_name}
                                         </h3>
                                         <span style={{ fontSize: '12px', color: '#64748b' }}>
-                                            કંપની ID: #{comp.company_id}
+                                            {comp.warnings?.length ? comp.warnings.map(w => warningText[w] || w).join(' · ') : 'ડેટા પૂરું છે'}
                                         </span>
                                     </div>
                                     <div style={{ textAlign: 'right' }}>
                                         <div style={{ fontSize: '17px', fontWeight: 800, color: '#059669' }}>
-                                            {formatINR(comp.estimated_amount)}
+                                            {comp.estimated_amount === null || comp.estimated_amount === undefined ? 'બિલ બાકી' : formatINR(comp.estimated_amount)}
                                         </div>
                                         <div style={{ fontSize: '11px', color: '#047857', fontWeight: 600 }}>
-                                            ₹{formatNum(comp.effective_rate_credited, 3)}/જમા (~₹{formatNum(comp.effective_rate_plant, 3)}/પ્લાન્ટ)
+                                            {comp.rate_confirmed ? `₹${formatNum(comp.effective_rate_credited, 3)}/જમા` : 'આ મહિનાનો દર નક્કી નથી'}
                                         </div>
                                     </div>
                                 </div>
@@ -782,7 +818,7 @@ export default function TodayBillPage({ currentUser, companies = [], onNavigateB
             )}
 
             {/* 66 KV SUBSTATION TALLY & KASTBHANJAN DERIVATION CARD */}
-            <div style={{
+            {(viewMode !== 'daily' || dayHasData) && Number(viewMode === 'daily' ? daySummary.sub_recorded : monthSummary.sub_recorded) > 0 && <div style={{
                 background: '#ffffff',
                 borderRadius: '16px',
                 padding: '20px',
@@ -816,7 +852,7 @@ export default function TodayBillPage({ currentUser, companies = [], onNavigateB
                         fontWeight: 700
                     }}>
                         <CheckCircle2 size={16} style={{ color: '#059669' }} />
-                        <span>૧૦૦% સચોટ મેળવણી (તફાવત: {daySummary.tally_difference || 0} યુનિટ)</span>
+                        <span>કષ્ટભંજન બાદબાકીથી કાઢેલો અંદાજ છે, અલગ મીટર રીડિંગ નથી</span>
                     </div>
                 </div>
 
@@ -845,7 +881,7 @@ export default function TodayBillPage({ currentUser, companies = [], onNavigateB
                         <div style={{ fontSize: '11px', color: '#854d0e' }}>૬૬kV મીટર − આપણી ૩ કંપનીઓ</div>
                     </div>
                 </div>
-            </div>
+            </div>}
 
             {/* OFFICIAL PGVCL SETTLED BILL CARD (MATCHING FRIEND'S EXCEL & BLUEART STATEMENT) */}
             {viewMode === 'monthly' && officialBill && (
@@ -1037,7 +1073,7 @@ export default function TodayBillPage({ currentUser, companies = [], onNavigateB
                                                 {formatNum(row.credit_66k, 1)}
                                             </td>
                                             <td style={{ padding: '10px 12px', fontWeight: 700, color: '#047857' }}>
-                                                {formatINR(row.amount)}
+                                                {row.amount === null || row.amount === undefined ? 'દર બાકી' : formatINR(row.amount)}
                                             </td>
                                             <td style={{ padding: '10px 12px', fontFamily: 'monospace' }}>
                                                 {formatNum(row.sub_recorded, 0)}
@@ -1063,7 +1099,7 @@ export default function TodayBillPage({ currentUser, companies = [], onNavigateB
                                         <span style={{ fontSize: '10.5px' }}>({formatNum(monthSummary.total_loss_pct ?? (monthSummary.inverter_total > 0 ? (((monthSummary.internal_loss || 0) + (monthSummary.line_loss_66k || 0)) / monthSummary.inverter_total) * 100 : 0), 2)}%)</span>
                                     </td>
                                     <td style={{ padding: '12px', fontFamily: 'monospace', color: '#059669' }}>{formatNum(monthSummary.credited_66k, 1)}</td>
-                                    <td style={{ padding: '12px', color: '#047857' }}>{formatINR(monthSummary.estimated_amount)}</td>
+                                    <td style={{ padding: '12px', color: '#047857' }}>{monthSummary.estimated_amount === null || monthSummary.estimated_amount === undefined ? 'દર બાકી' : formatINR(monthSummary.estimated_amount)}</td>
                                     <td style={{ padding: '12px', fontFamily: 'monospace' }}>{formatNum(monthSummary.sub_recorded, 0)}</td>
                                     <td style={{ padding: '12px', fontFamily: 'monospace', color: '#a16207' }}>{formatNum(monthSummary.kastbhanjan_derived, 0)}</td>
                                 </tr>
