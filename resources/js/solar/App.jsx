@@ -55,7 +55,9 @@ function AppContent() {
                 } else {
                     setCompanyId(prev => (prev && prev !== 'all' && rows.some(r => String(r.id) === String(prev)) ? prev : 'all'));
                 }
-                setPage(['dashboard', 'entry', 'stock', 'my-attendance', 'my-salary', 'family-attendance'].includes(preferredPage) ? preferredPage : 'dashboard');
+                const allowedPages = ['dashboard', 'entry', 'stock', 'my-attendance', 'my-salary', 'family-attendance']
+                    .filter(key => !(currentUser.family_attendance_only && key === 'my-attendance'));
+                setPage(allowedPages.includes(preferredPage) ? preferredPage : (currentUser.can_record_family_attendance ? 'family-attendance' : 'dashboard'));
                 return rows;
             }
             if (currentUser.role !== 'super_admin') setCompanyId(String(currentUser.company_id));
@@ -277,7 +279,7 @@ function AppContent() {
                     {page === 'stock' && <StockPage can={can} currentUser={user}/>}
                     {page === 'curtailment-loss' && <CurtailmentLossPage companyId={companyId} companies={companies} currentUser={user}/>}
                     {page === 'ai-help-center' && user.role === 'super_admin' && <AiHelpCenterPage user={user}/>}
-                    {page === 'my-attendance' && <MyAttendancePage companyId={companyId}/>}
+                    {page === 'my-attendance' && !user.family_attendance_only && <MyAttendancePage companyId={companyId}/>}
                     {page === 'family-attendance' && user.can_record_family_attendance && <FamilyAttendancePage/>}
                     {page === 'my-salary' && <MySalaryPage/>}
                 </Suspense>

@@ -10,6 +10,8 @@ use App\Models\LeaveType;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class FamilyAttendanceTest extends TestCase
@@ -118,6 +120,49 @@ class FamilyAttendanceTest extends TestCase
             ['employee_id' => $d->id, 'day_type' => 'full_day'],
         ]])->assertUnprocessable();
         $this->assertDatabaseMissing('attendance_records', ['employee_id' => $d->id]);
+    }
+
+    public function test_kamlesh_has_no_self_clock_or_break_flow_but_family_and_others_stay(): void
+    {
+        Storage::fake('local');
+        [$k, $w, $d, $nitin] = $this->family();
+        $this->actingAs($k->user)->getJson('/api/me')->assertOk()
+            ->assertJsonPath('family_attendance_only', true)
+            ->assertJsonPath('can_record_family_attendance', true);
+        $this->actingAs($nitin->user)->getJson('/api/me')->assertOk()
+            ->assertJsonPath('family_attendance_only', false);
+
+        // Valid payloads, still rejected server-side for Kamleshbhai.
+        $this->actingAs($k->user)->withHeader('Accept', 'application/json')->post('/api/attendance/clock-in', [
+            'selfie' => UploadedFile::fake()->image('selfie.jpg'), 'latitude' => 22.3, 'longitude' => 70.8,
+        ])->assertForbidden();
+        $this->actingAs($k->user)->postJson('/api/attendance/clock-out', [
+            'latitude' => 22.3, 'longitude' => 70.8, 'work_done' => 'Work', 'learned' => 'Learning',
+        ])->assertForbidden();
+        $this->actingAs($k->user)->postJson('/api/attendance/break-in')->assertForbidden();
+        $this->actingAs($k->user)->withHeader('Accept', 'application/json')->post('/api/attendance/break-out', [
+            'selfie' => UploadedFile::fake()->image('break.jpg'),
+        ])->assertForbidden();
+        $this->assertSame(0, AttendanceRecord::count());
+
+        // Family Attendance still works.
+        $this->actingAs($k->user)->postJson('/api/attendance/family-today', ['entries' => [
+            ['employee_id' => $k->id, 'day_type' => 'full_day'],
+            ['employee_id' => $w->id, 'day_type' => 'full_day'],
+            ['employee_id' => $d->id, 'day_type' => 'absent'],
+        ]])->assertOk()->assertJsonCount(3, 'saved');
+
+        // Another employee clock-in is unchanged.
+        $this->actingAs($nitin->user)->withHeader('Accept', 'application/json')->post('/api/attendance/clock-in', [
+            'selfie' => UploadedFile::fake()->image('nitin.jpg'), 'latitude' => 22.3, 'longitude' => 70.8,
+        ])->assertSuccessful();
+
+        // Permission removed: family page closes, self clock does not come back.
+        $k->user->update(['permissions' => ['view_stock']]);
+        $this->actingAs($k->user->fresh())->getJson('/api/attendance/family-today')->assertForbidden();
+        $this->actingAs($k->user->fresh())->withHeader('Accept', 'application/json')->post('/api/attendance/clock-in', [
+            'selfie' => UploadedFile::fake()->image('selfie.jpg'), 'latitude' => 22.3, 'longitude' => 70.8,
+        ])->assertForbidden();
     }
 
     public function test_family_attendance_flows_into_existing_salary_module(): void

@@ -75,6 +75,7 @@ class AuthController extends Controller
             'employee' => $user->employee,
             'permissions' => $this->access->effectivePermissions($user),
             'can_record_family_attendance' => app(\App\Services\FamilyAttendanceService::class)->canUse($user),
+            'family_attendance_only' => app(\App\Services\FamilyAttendanceService::class)->isFamilyOnlyActor($user),
             'csrf_token' => csrf_token(),
         ] : null);
     }

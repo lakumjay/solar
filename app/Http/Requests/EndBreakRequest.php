@@ -8,7 +8,7 @@ class EndBreakRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return ! app(\App\Services\FamilyAttendanceService::class)->isFamilyOnlyActor($this->user());
     }
 
     public function rules(): array

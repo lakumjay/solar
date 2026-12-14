@@ -333,7 +333,7 @@ export default function AppShell({user, page, setPage, companies, companyId, set
         (isAdminOrOwner || can('enter_readings') || can('view_reports')) && ['curtailment-loss', t('curtailmentLoss', '૬૬KV પાવર કટ & નુકસાન'), Zap],
         /* Hidden as requested: user.role === 'super_admin' && ['ai-help-center', '🤖 AI Help Center', Sparkles], */
         user.can_record_family_attendance && ['family-attendance', 'Family Attendance', UserCheck],
-        user.role === 'employee' && ['my-attendance', t('myAttendance'), Clock3],
+        user.role === 'employee' && !user.family_attendance_only && ['my-attendance', t('myAttendance'), Clock3],
         user.role === 'employee' && ['my-salary', t('mySalary'), IndianRupee],
     ].filter(Boolean);
     const titles = {
@@ -365,9 +365,9 @@ export default function AppShell({user, page, setPage, companies, companyId, set
 
     useEffect(() => {
         if (navigation.some(([key]) => key === page)) return;
-        const fallback = user.role === 'employee'
-            ? navigation.find(([key]) => key === 'my-attendance')
-            : navigation[0];
+        const fallback = (user.role === 'employee'
+            ? navigation.find(([key]) => key === (user.family_attendance_only ? 'family-attendance' : 'my-attendance'))
+            : null) || navigation[0];
         if (fallback) setPage(fallback[0]);
     }, [navigationKey, page, setPage, user.role]);
 

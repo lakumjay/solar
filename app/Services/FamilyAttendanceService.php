@@ -39,6 +39,22 @@ class FamilyAttendanceService
             && $user->hasPermission('clock_attendance');
     }
 
+    /**
+     * Jay, 2026-12-14: Kamleshbhai gets no Time In / Time Out / break flow,
+     * he only fills Family Attendance. Identity is login email plus
+     * employee code 002, independent of permissions, so removing
+     * clock_attendance closes the family page without bringing the self
+     * clock flow back. Every other module still follows the role and
+     * permissions Jay assigns.
+     */
+    public function isFamilyOnlyActor(?User $user): bool
+    {
+        return $user !== null
+            && $user->active
+            && strtolower(trim((string) $user->email)) === self::ACTOR_EMAIL
+            && $user->employee?->employee_code === '002';
+    }
+
     public function authorize(User $user): void
     {
         abort_unless($this->canUse($user), 403);

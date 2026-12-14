@@ -32,8 +32,14 @@ class AttendanceController extends Controller
         return AttendanceRecord::with(['breaks', 'recordedBy:id,name'])->where('employee_id', $employee->id)->latest('attendance_date')->limit(45)->get();
     }
 
+    private function rejectSelfClock(Request $request): void
+    {
+        abort_if($this->family->isFamilyOnlyActor($request->user()), 403, 'Time In, Time Out and breaks are not available for this login. Please fill Family Attendance.');
+    }
+
     public function clockIn(ClockInRequest $request)
     {
+        $this->rejectSelfClock($request);
         $employee = $this->attendance->employeeFor($request->user());
 
         return $this->attendance->clockIn($employee, $request->validated(), $request->file('selfie'));
@@ -41,6 +47,7 @@ class AttendanceController extends Controller
 
     public function clockOut(ClockOutRequest $request)
     {
+        $this->rejectSelfClock($request);
         $employee = $this->attendance->employeeFor($request->user());
 
         return $this->attendance->clockOut($employee, $request->validated());
@@ -48,6 +55,7 @@ class AttendanceController extends Controller
 
     public function startBreak(Request $request)
     {
+        $this->rejectSelfClock($request);
         $data = $request->validate([
             'break_type' => ['nullable', 'string', 'in:regular,urgent_out'],
             'out_reason' => ['nullable', 'string', 'max:500'],
@@ -59,6 +67,7 @@ class AttendanceController extends Controller
 
     public function endBreak(EndBreakRequest $request)
     {
+        $this->rejectSelfClock($request);
         return $this->attendance->endBreak($this->attendance->employeeFor($request->user()), $request->file('selfie'));
     }
 
