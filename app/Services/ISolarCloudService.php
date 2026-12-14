@@ -22,6 +22,22 @@ class ISolarCloudService
         $this->weatherService = $weatherService ?? new WeatherService();
     }
 
+    /**
+     * Owner order 2026-12-14: Nilkanth Green Energy ke Inverter 2 ki
+     * dashboard notice show na ho. Sirf ye exact company + inverter jodi
+     * suppress hoti hai, data, generation aur history bilkul nahi chhute.
+     * Naam seeder aur serial migration me yahi canonical hain.
+     */
+    public static function withoutSuppressedDashboardNotices(array $notices): array
+    {
+        $normalize = fn ($value) => strtolower(preg_replace('/\s+/', ' ', trim((string) $value)));
+
+        return array_values(array_filter($notices, fn ($notice) => ! (
+            $normalize($notice['company_name'] ?? '') === 'nilkanth green energy'
+            && $normalize($notice['inverter_name'] ?? '') === 'inverter 2'
+        )));
+    }
+
     public function getAuthUrl(): string
     {
         $authUrl = config('isolarcloud.auth_url', 'https://web3.isolarcloud.in/#/authorized-app');
@@ -867,6 +883,15 @@ class ISolarCloudService
             ];
         }
 
+        // Dashboard notice suppression, sirf Nilkanth Inverter 2 (data untouched)
+        $allCleaningAlerts = self::withoutSuppressedDashboardNotices($allCleaningAlerts);
+        foreach ($companiesData as $companyIndex => $companyData) {
+            foreach ($companyData['inverters'] as $inverterIndex => $inverterData) {
+                $companiesData[$companyIndex]['inverters'][$inverterIndex]['cleaning_alerts']
+                    = self::withoutSuppressedDashboardNotices($inverterData['cleaning_alerts'] ?? []);
+            }
+        }
+
         $realtimePowerMw = round($totalLiveKw / 1000, 2);
         $totalRevenueRs = round($totalTodayKwh * $unitRate, 2);
 
@@ -1213,6 +1238,8 @@ class ISolarCloudService
                 }
             }
         }
+
+        $underperformingInverters = self::withoutSuppressedDashboardNotices($underperformingInverters);
 
         // ── 2. Cloud Passing vs Technical Fault AI Detection ──
         if ($isNight) {
