@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-// Helper to initialize session and bypass initial modal blockers (splash, milestone celebrations)
+// Helper to initialize session and bypass initial modal blockers (milestone celebrations)
 async function setupPageContext(page) {
   const consoleErrors = [];
 
@@ -19,7 +19,6 @@ async function setupPageContext(page) {
 
   await page.addInitScript(() => {
     const todayStr = new Date().toISOString().slice(0, 10);
-    sessionStorage.setItem('solarflow_splash_shown', 'true');
     sessionStorage.setItem('solar_notif_dismissed_session', 'true');
     localStorage.setItem(`milestone_1000_${todayStr}`, 'true');
     localStorage.setItem(`milestone_5000_${todayStr}`, 'true');
