@@ -117,6 +117,8 @@ Route::prefix('api')->group(function () {
         Route::post('attendance/breaks/{attendanceBreak}/waive', [AttendanceController::class, 'waiveBreak']);
         Route::post('attendance/manual', [AttendanceController::class, 'manual']);
         Route::post('attendance/quick-mark', [AttendanceController::class, 'quickMark']);
+        Route::get('attendance/family-today', [AttendanceController::class, 'familyToday']);
+        Route::post('attendance/family-today', [AttendanceController::class, 'familySave']);
         Route::get('attendance/breaks/{attendanceBreak}/selfie', [AttendanceController::class, 'breakSelfie'])->name('attendance.break-selfie');
         Route::get('attendance/breaks/{attendanceBreak}/out-selfie', [AttendanceController::class, 'breakOutSelfie'])->name('attendance.break-out-selfie');
         Route::get('attendance', [AttendanceController::class, 'index']);

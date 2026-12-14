@@ -661,7 +661,7 @@ export default function MobileAppView({
     const fanCleaningStatus = systemAlerts.fan_cleaning || data.fan_cleaning_status;
     const overheatAlerts = systemAlerts.overheat_alerts || [];
 
-    const attendanceTargetPage = user.role === 'employee' ? 'my-attendance' : 'attendance';
+    const attendanceTargetPage = user.can_record_family_attendance ? 'family-attendance' : (user.role === 'employee' ? 'my-attendance' : 'attendance');
     const salaryTargetPage = (user.role === 'super_admin' || user.role === 'company_admin') ? 'salaries' : 'my-salary';
 
     // Toggle 16 PV Strings for a specific Inverter

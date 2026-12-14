@@ -23,6 +23,7 @@ const TodayBillPage = lazy(() => import('./pages/TodayBillPage'));
 const LeaveHolidayPage = lazy(() => import('./pages/LeaveHolidayPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const MyAttendancePage = lazy(() => import('./pages/MyAttendancePage'));
+const FamilyAttendancePage = lazy(() => import('./pages/FamilyAttendancePage'));
 const MySalaryPage = lazy(() => import('./pages/MySalaryPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const SalaryPage = lazy(() => import('./pages/SalaryPage'));
@@ -54,7 +55,7 @@ function AppContent() {
                 } else {
                     setCompanyId(prev => (prev && prev !== 'all' && rows.some(r => String(r.id) === String(prev)) ? prev : 'all'));
                 }
-                setPage(['dashboard', 'entry', 'stock', 'my-attendance', 'my-salary'].includes(preferredPage) ? preferredPage : 'dashboard');
+                setPage(['dashboard', 'entry', 'stock', 'my-attendance', 'my-salary', 'family-attendance'].includes(preferredPage) ? preferredPage : 'dashboard');
                 return rows;
             }
             if (currentUser.role !== 'super_admin') setCompanyId(String(currentUser.company_id));
@@ -277,6 +278,7 @@ function AppContent() {
                     {page === 'curtailment-loss' && <CurtailmentLossPage companyId={companyId} companies={companies} currentUser={user}/>}
                     {page === 'ai-help-center' && user.role === 'super_admin' && <AiHelpCenterPage user={user}/>}
                     {page === 'my-attendance' && <MyAttendancePage companyId={companyId}/>}
+                    {page === 'family-attendance' && user.can_record_family_attendance && <FamilyAttendancePage/>}
                     {page === 'my-salary' && <MySalaryPage/>}
                 </Suspense>
             </ErrorBoundary>

@@ -11,13 +11,14 @@ use App\Models\AttendanceBreak;
 use App\Models\AttendanceRecord;
 use App\Models\Employee;
 use App\Services\AttendanceService;
+use App\Services\FamilyAttendanceService;
 use App\Services\SolarAccessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
 class AttendanceController extends Controller
 {
-    public function __construct(private readonly SolarAccessService $access, private readonly AttendanceService $attendance) {}
+    public function __construct(private readonly SolarAccessService $access, private readonly AttendanceService $attendance, private readonly FamilyAttendanceService $family) {}
 
     public function today(Request $request): array
     {
@@ -106,6 +107,24 @@ class AttendanceController extends Controller
             $this->attendance->quickMark(Employee::findOrFail($data['employee_id']), $data, $request->user()),
             201
         );
+    }
+
+    public function familyToday(Request $request)
+    {
+        return $this->family->overview($request->user());
+    }
+
+    public function familySave(Request $request)
+    {
+        $data = $request->validate([
+            'attendance_date' => ['nullable', 'date_format:Y-m-d'],
+            'entries' => ['required', 'array', 'min:1', 'max:3'],
+            'entries.*.employee_id' => ['required', 'integer'],
+            'entries.*.day_type' => ['required', 'string', 'in:full_day,half_day,absent'],
+            'entries.*.half_day_part' => ['nullable', 'string', 'in:first_half,second_half'],
+        ]);
+
+        return response()->json($this->family->save($request->user(), $data));
     }
 
     public function index(Request $request)
