@@ -201,6 +201,9 @@ export default function StockPage({can, currentUser}) {
                                             <div className="sic-title-wrap">
                                                 <b className="sic-name">{item.name}</b>
                                                 {item.notes && <small className="sic-notes">{item.notes}</small>}
+                                                <i className={`status sic-badge ${item.active ? item.is_low_stock ? 'warning' : 'on' : ''}`}>
+                                                    {item.active ? item.is_low_stock ? 'Low stock' : 'Active' : 'Inactive'}
+                                                </i>
                                             </div>
                                         </div>
 
@@ -221,35 +224,32 @@ export default function StockPage({can, currentUser}) {
                                             </div>
                                         </div>
 
-                                        <div className="sic-footer">
-                                            <i className={`status ${item.active ? item.is_low_stock ? 'warning' : 'on' : ''}`}>
-                                                {item.active ? item.is_low_stock ? 'Low stock' : 'Active' : 'Inactive'}
-                                            </i>
-                                            <div className="row-actions">
-                                                <button className="link" onClick={() => setItemDetails(item)}>
-                                                    <History size={13}/> History
+                                        {can('manage_stock') && (
+                                            <div className="sic-main-actions">
+                                                <button type="button" className="sic-main-btn is-add" onClick={() => setAddStock(item)}>
+                                                    <PackagePlus size={15}/> Add
                                                 </button>
-                                                {can('issue_stock') && item.active && item.available_quantity > 0 && (
-                                                    <button className="link" onClick={() => setGiveStock(item)}>
-                                                        <HandCoins size={13}/> Give
+                                                {item.active && item.available_quantity > 0 && (
+                                                    <button type="button" className="sic-main-btn is-use" onClick={() => setUseStock(item)}>
+                                                        <PackageMinus size={15}/> Use
                                                     </button>
                                                 )}
-                                                {can('manage_stock') && (
-                                                    <>
-                                                        <button className="link" onClick={() => setAddStock(item)}>
-                                                            <PackagePlus size={13}/> Add
-                                                        </button>
-                                                        {item.active && item.available_quantity > 0 && (
-                                                            <button className="link" onClick={() => setUseStock(item)}>
-                                                                <PackageMinus size={13}/> Use
-                                                            </button>
-                                                        )}
-                                                        <button className="link" onClick={() => setItemForm(item)}>
-                                                            <PencilLine size={13}/> Edit
-                                                        </button>
-                                                    </>
-                                                )}
                                             </div>
+                                        )}
+                                        <div className="sic-sub-actions">
+                                            <button type="button" className="sic-sub-btn" onClick={() => setItemDetails(item)}>
+                                                <History size={14}/> History
+                                            </button>
+                                            {can('issue_stock') && item.active && item.available_quantity > 0 && (
+                                                <button type="button" className="sic-sub-btn" onClick={() => setGiveStock(item)}>
+                                                    <HandCoins size={14}/> Give
+                                                </button>
+                                            )}
+                                            {can('manage_stock') && (
+                                                <button type="button" className="sic-sub-btn" onClick={() => setItemForm(item)}>
+                                                    <PencilLine size={14}/> Edit
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
                                 ))}
