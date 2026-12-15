@@ -179,15 +179,19 @@ const DOCUMENTS_CSS = `
 .docs-modal-back{position:fixed;inset:0;z-index:1250;background:rgba(10,28,20,.62);display:grid;place-items:center;padding:12px;overflow-y:auto}
 .docs-modal{background:#fff;border-radius:17px;padding:18px;width:min(560px,100%);display:grid;gap:12px;max-height:92vh;overflow-y:auto;color:#17352b}
 .docs-modal h3{margin:0;font-size:17px}
-.docs-reader{position:fixed;inset:0;z-index:1200;background:#10231b;color:#fff;display:flex;flex-direction:column}
+.docs-reader{position:fixed;inset:0;height:100dvh;z-index:1200;background:#10231b;color:#fff;display:flex;flex-direction:column}
 .docs-reader-bar{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:9px 11px;background:#17352b}
 .docs-reader-bar .docs-icon-btn{background:#21463a;border-color:#2f5c4c;color:#e7f3ec}
 .docs-reader-bar .docs-icon-btn.active{background:#16a34a;color:#fff}
 .docs-reader-title{flex:1 1 180px;min-width:0}.docs-reader-title b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .docs-reader-title small{color:#a9c4b5;font-size:11px}
 .docs-reader-main{flex:1;display:flex;min-height:0}
-.docs-reader-scroll{flex:1;overflow:auto;padding:12px;display:grid;place-items:start center;min-width:0}
-.docs-reader-scroll canvas{background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.35);max-width:none}
+.docs-reader-scroll{flex:1;overflow:auto;padding:12px;min-width:0;min-height:0;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-gutter:stable}
+.docs-reader-inner{display:flex;flex-direction:column;gap:12px;width:100%}
+.docs-reader-inner>*{margin-left:auto;margin-right:auto;flex:0 0 auto}
+.docs-pdf-page{position:relative;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.docs-pdf-page canvas{display:block;background:#fff;max-width:none}
+.docs-pdf-page-label{position:absolute;inset:0;display:grid;place-items:center;color:#64796e;font-size:12.5px;font-weight:700;pointer-events:none}
 .docs-reader-panel{width:340px;max-width:92vw;background:#fff;color:#17352b;overflow-y:auto;padding:15px;display:grid;gap:15px;align-content:start}
 .docs-reader-panel h4{margin:0 0 7px;font-size:13px}
 .docs-text-page{background:#fff;color:#17352b;border-radius:12px;padding:16px;width:min(820px,100%);margin-bottom:12px}
@@ -1166,6 +1170,78 @@ function ShareModal({doc, L, onClose, onMessage}) {
     );
 }
 
+// One page of the continuous PDF scroll. The wrapper always keeps the
+// page's true size, so the scroll height never jumps; the canvas itself is
+// only drawn when the page is near the viewport, and stays drawn after that
+// so scrolling back never shows a blank page.
+function PdfPage({pdf, number, width, height, rotation, scrollRef, onError}) {
+    const wrapper = useRef(null);
+    const canvas = useRef(null);
+    const [near, setNear] = useState(false);
+    const [drawn, setDrawn] = useState(false);
+
+    useEffect(() => {
+        const el = wrapper.current;
+        if (!el || near) return undefined;
+        if (!window.IntersectionObserver) { setNear(true); return undefined; }
+        const observer = new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting)) setNear(true);
+        }, {root: scrollRef.current || null, rootMargin: '1400px 0px 1400px 0px'});
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [near, scrollRef]);
+
+    useEffect(() => {
+        if (!near || !pdf || !canvas.current) return undefined;
+        let cancelled = false;
+        let task = null;
+        setDrawn(false);
+        (async () => {
+            const page = await pdf.getPage(number);
+            if (cancelled || !canvas.current) return;
+            const rotate = ((page.rotate || 0) + rotation) % 360;
+            const base = page.getViewport({scale: 1, rotation: rotate});
+            const viewport = page.getViewport({scale: width / base.width, rotation: rotate});
+            const ratio = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.current.width = Math.round(viewport.width * ratio);
+            canvas.current.height = Math.round(viewport.height * ratio);
+            canvas.current.style.width = `${width}px`;
+            canvas.current.style.height = `${height}px`;
+            const context = canvas.current.getContext('2d');
+            context.fillStyle = '#ffffff';
+            context.fillRect(0, 0, canvas.current.width, canvas.current.height);
+            task = page.render({
+                canvasContext: context,
+                viewport,
+                transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null,
+            });
+            await task.promise;
+            if (!cancelled) setDrawn(true);
+        })().catch(err => {
+            if (!cancelled && err?.name !== 'RenderingCancelledException') {
+                onError(err.message || 'This page could not be drawn.');
+            }
+        });
+        return () => {
+            cancelled = true;
+            task?.cancel?.();
+        };
+    }, [near, pdf, number, width, height, rotation, onError]);
+
+    return (
+        <div
+            ref={wrapper}
+            className="docs-pdf-page"
+            id={`docs-pdf-page-${number}`}
+            data-pdf-page={number}
+            style={{width, height}}
+        >
+            <canvas ref={canvas} style={{width, height}}/>
+            {!drawn && <span className="docs-pdf-page-label">{number}</span>}
+        </div>
+    );
+}
+
 function DocumentReader({reader, permissions, categories, L, onClose, onDownload, onShare, onEdit, onNewVersion, onTrash, onRestore, onPermanent, onToggle, onChanged, onMessage}) {
     const [doc, setDoc] = useState(null);
     const [versions, setVersions] = useState([]);
@@ -1186,11 +1262,16 @@ function DocumentReader({reader, permissions, categories, L, onClose, onDownload
     const [fileBlob, setFileBlob] = useState(null);
     const [retrying, setRetrying] = useState('');
     const [pdfReady, setPdfReady] = useState(0);
+    const [pageSizes, setPageSizes] = useState([]);
+    const [scrollWidth, setScrollWidth] = useState(0);
 
     const root = useRef(null);
     const scroll = useRef(null);
-    const canvas = useRef(null);
     const pdfRef = useRef(null);
+    const anchorPage = useRef(0);
+    const pageNumberRef = useRef(pageNumber);
+    const scrollFrame = useRef(0);
+    pageNumberRef.current = pageNumber;
 
     const version = versions.find(row => String(row.id) === String(versionId)) || doc?.current_version || {};
     const ext = String(version.extension || extensionOf(version.original_filename || '')).toLowerCase();
@@ -1224,6 +1305,7 @@ function DocumentReader({reader, permissions, categories, L, onClose, onDownload
         setFileBlob(null);
         setImageUrl('');
         pdfRef.current = null;
+        setPageSizes([]);
 
         const params = new URLSearchParams();
         if (String(versionId) !== String(doc.current_version?.id)) params.set('version_id', versionId);
@@ -1274,42 +1356,81 @@ function DocumentReader({reader, permissions, categories, L, onClose, onDownload
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [doc?.id, versionId, ext]);
 
+    // True size of every page up front (metadata only, no drawing), so all
+    // pages can sit in one scroll at their final height from the start.
     useEffect(() => {
-        if (!isPdf || !pdfRef.current || !canvas.current) return undefined;
+        if (!isPdf || !pdfRef.current || !pdfReady) return undefined;
         let cancelled = false;
-        let task = null;
+        const pdf = pdfRef.current;
         (async () => {
-            const page = await pdfRef.current.getPage(pageNumber);
-            if (cancelled || !canvas.current) return;
-            const rotate = ((page.rotate || 0) + rotation) % 360;
-            const base = page.getViewport({scale: 1, rotation: rotate});
-            const available = Math.max(280, (scroll.current?.clientWidth || 800) - 24);
-            const scale = (available / base.width) * zoom;
-            const viewport = page.getViewport({scale, rotation: rotate});
-            const ratio = Math.min(window.devicePixelRatio || 1, 2);
-            canvas.current.width = Math.round(viewport.width * ratio);
-            canvas.current.height = Math.round(viewport.height * ratio);
-            canvas.current.style.width = `${Math.round(viewport.width)}px`;
-            canvas.current.style.height = `${Math.round(viewport.height)}px`;
-            const context = canvas.current.getContext('2d');
-            context.fillStyle = '#ffffff';
-            context.fillRect(0, 0, canvas.current.width, canvas.current.height);
-            task = page.render({
-                canvasContext: context,
-                viewport,
-                transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null,
-            });
-            await task.promise;
-        })().catch(err => {
-            if (!cancelled && err?.name !== 'RenderingCancelledException') {
-                setError(err.message || 'This page could not be drawn.');
+            const sizes = [];
+            for (let first = 1; first <= pdf.numPages; first += 20) {
+                const numbers = [];
+                for (let n = first; n < Math.min(first + 20, pdf.numPages + 1); n += 1) numbers.push(n);
+                const batch = await Promise.all(numbers.map(async n => {
+                    const page = await pdf.getPage(n);
+                    const viewport = page.getViewport({scale: 1, rotation: page.rotate || 0});
+                    return {width: viewport.width, height: viewport.height};
+                }));
+                if (cancelled) return;
+                sizes.push(...batch);
             }
+            if (cancelled) return;
+            anchorPage.current = pageNumberRef.current;
+            setPageSizes(sizes);
+        })().catch(err => {
+            if (!cancelled) setError(err.message || 'This PDF could not be opened.');
         });
-        return () => {
-            cancelled = true;
-            task?.cancel?.();
-        };
-    }, [isPdf, pageNumber, pageCount, zoom, rotation, fileBlob, pdfReady]);
+        return () => { cancelled = true; };
+    }, [isPdf, pdfReady]);
+
+    useEffect(() => {
+        const el = scroll.current;
+        if (!el) return undefined;
+        const measure = () => setScrollWidth(current => (
+            Math.abs(current - el.clientWidth) > 1 ? el.clientWidth : current
+        ));
+        measure();
+        if (!window.ResizeObserver) return undefined;
+        const observer = new ResizeObserver(measure);
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [doc?.id, pageSizes.length]);
+
+    const scrollToPdfPage = useCallback(number => {
+        const box = scroll.current;
+        const el = document.getElementById(`docs-pdf-page-${number}`);
+        if (!box || !el) return false;
+        box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 12;
+        return true;
+    }, []);
+
+    // Opening page, and the page the reader was on before a zoom or rotate.
+    useEffect(() => {
+        if (!anchorPage.current || !pageSizes.length) return undefined;
+        const number = anchorPage.current;
+        const frame = requestAnimationFrame(() => {
+            if (number > 1) scrollToPdfPage(number);
+            else if (scroll.current) scroll.current.scrollTop = 0;
+            anchorPage.current = 0;
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [pageSizes, zoom, rotation, scrollWidth, scrollToPdfPage]);
+
+    const trackPdfPage = () => {
+        if (!isPdf || scrollFrame.current) return;
+        scrollFrame.current = requestAnimationFrame(() => {
+            scrollFrame.current = 0;
+            const box = scroll.current;
+            if (!box) return;
+            const probe = box.getBoundingClientRect().top + Math.min(180, box.clientHeight / 3);
+            let current = 1;
+            box.querySelectorAll('[data-pdf-page]').forEach(el => {
+                if (el.getBoundingClientRect().top <= probe) current = Number(el.dataset.pdfPage);
+            });
+            setPageNumber(value => (value === current ? value : current));
+        });
+    };
 
     const matches = useMemo(() => {
         const needle = search.trim().toLowerCase();
@@ -1381,6 +1502,7 @@ function DocumentReader({reader, permissions, categories, L, onClose, onDownload
     const goPage = value => {
         const next = Math.min(Math.max(1, Number(value) || 1), Math.max(1, pageCount || 1));
         setPageNumber(next);
+        if (isPdf && scrollToPdfPage(next)) return;
         const textPage = document.getElementById(`docs-text-page-${next}`);
         if (textPage) textPage.scrollIntoView({block: 'start'});
         else scroll.current?.scrollTo({top: 0});
@@ -1429,9 +1551,9 @@ function DocumentReader({reader, permissions, categories, L, onClose, onDownload
                 )}
                 {(isPdf || isImage) && (
                     <>
-                        <button type="button" className="docs-icon-btn" onClick={() => setZoom(value => Math.max(0.5, +(value - 0.25).toFixed(2)))} aria-label="Zoom out"><ZoomOut size={17}/></button>
-                        <button type="button" className="docs-icon-btn" onClick={() => setZoom(value => Math.min(4, +(value + 0.25).toFixed(2)))} aria-label="Zoom in"><ZoomIn size={17}/></button>
-                        <button type="button" className="docs-icon-btn" onClick={() => setRotation(value => (value + 90) % 360)} aria-label="Rotate"><RotateCw size={17}/></button>
+                        <button type="button" className="docs-icon-btn" onClick={() => { if (zoom > 0.5) anchorPage.current = pageNumber; setZoom(value => Math.max(0.5, +(value - 0.25).toFixed(2))); }} aria-label="Zoom out"><ZoomOut size={17}/></button>
+                        <button type="button" className="docs-icon-btn" onClick={() => { if (zoom < 4) anchorPage.current = pageNumber; setZoom(value => Math.min(4, +(value + 0.25).toFixed(2))); }} aria-label="Zoom in"><ZoomIn size={17}/></button>
+                        <button type="button" className="docs-icon-btn" onClick={() => { anchorPage.current = pageNumber; setRotation(value => (value + 90) % 360); }} aria-label="Rotate"><RotateCw size={17}/></button>
                     </>
                 )}
                 <button
@@ -1481,8 +1603,8 @@ function DocumentReader({reader, permissions, categories, L, onClose, onDownload
             )}
 
             <div className="docs-reader-main" style={{position: 'relative'}}>
-                <div className="docs-reader-scroll" ref={scroll}>
-                    <div style={{display: 'grid', gap: 12, justifyItems: 'center', width: '100%'}}>
+                <div className="docs-reader-scroll" ref={scroll} onScroll={trackPdfPage}>
+                    <div className="docs-reader-inner">
                         {error && <div className="docs-alert error" style={{width: 'min(820px,100%)'}}>{error}</div>}
                         {(processing.status === 'failed' || processing.error) && (
                             <div className={`docs-alert ${processing.status === 'failed' ? 'error' : 'warn'}`} style={{width: 'min(820px,100%)'}}>
@@ -1497,8 +1619,26 @@ function DocumentReader({reader, permissions, categories, L, onClose, onDownload
                             </div>
                         )}
 
-                        {isPdf && (fileBlob
-                            ? <canvas ref={canvas}/>
+                        {isPdf && (pageSizes.length && pdfRef.current
+                            ? pageSizes.map((size, index) => {
+                                const sideways = rotation % 180 !== 0;
+                                const baseWidth = sideways ? size.height : size.width;
+                                const baseHeight = sideways ? size.width : size.height;
+                                const available = Math.min(Math.max(280, (scrollWidth || 800) - 24), 980);
+                                const width = Math.round(available * zoom);
+                                return (
+                                    <PdfPage
+                                        key={`${pdfReady}-${index + 1}`}
+                                        pdf={pdfRef.current}
+                                        number={index + 1}
+                                        width={width}
+                                        height={Math.round(width * baseHeight / baseWidth)}
+                                        rotation={rotation}
+                                        scrollRef={scroll}
+                                        onError={setError}
+                                    />
+                                );
+                            })
                             : !error && <div className="docs-empty" style={{color: '#cfe3d7'}}><RefreshCw className="docs-spin"/> {L('Loading PDF', 'PDF લોડ થાય છે')}</div>)}
 
                         {isImage && (imageUrl
