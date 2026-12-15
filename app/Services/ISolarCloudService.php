@@ -898,14 +898,27 @@ class ISolarCloudService
         $now = Carbon::now();
         $nowHour = (int) $now->format('H');
         $currentHourFloat = (float) $nowHour + ((float) $now->format('i') / 60.0);
-        $remainingSunHours = max(0, 18.5 - $currentHourFloat);
-        $isNight = ($currentHourFloat > 18.2 || $currentHourFloat < 6.5 || $totalLiveKw <= 0);
+        // Real sunrise/sunset from Open-Meteo, or the labelled PHP solar
+        // calculation in WeatherService if the weather service failed.
+        // Live power never decides day or night.
+        $sunTimes = $weatherData['sun_times'] ?? [];
+        $parseSun = fn ($v) => $v ? Carbon::parse($v) : null;
+        $sunriseAt = $parseSun($sunTimes['today_sunrise'] ?? null);
+        $sunsetAt = $parseSun($sunTimes['today_sunset'] ?? null);
+        $nextSunriseAt = $parseSun($sunTimes['tomorrow_sunrise'] ?? null);
+        $dayState = SolarDayState::classify($now, $sunriseAt, $sunsetAt, $nextSunriseAt, (float) $totalLiveKw, $sunTimes['source'] ?? 'unavailable');
+        $isNight = (bool) $dayState['is_night'];
+        $sunriseFloat = $sunriseAt ? (float) $sunriseAt->format('H') + ((float) $sunriseAt->format('i') / 60.0) : 6.5;
+        $sunsetFloat = $sunsetAt ? (float) $sunsetAt->format('H') + ((float) $sunsetAt->format('i') / 60.0) : 18.25;
+        $dayLength = max(1.0, $sunsetFloat - $sunriseFloat);
+        $remainingSunHours = $dayState['is_daytime'] ? max(0, $sunsetFloat - $currentHourFloat) : 0;
+        $sunElevationAt = fn (float $hourFloat) => max(0.0, sin(deg2rad(max(0, min(180, ($hourFloat - $sunriseFloat) / $dayLength * 180)))));
 
-        // 1. Next 1 hour generation prediction (kWh):
-        // Physical astronomical sun elevation model (Sunrise ~06:30, Peak ~12:25, Sunset ~18:15)
-        $currentSunElevation = max(0.01, sin(deg2rad(max(0, min(180, ($currentHourFloat - 6.5) / 11.75 * 180)))));
-        $midNextHourElevation = max(0.0, sin(deg2rad(max(0, min(180, ($currentHourFloat + 0.5 - 6.5) / 11.75 * 180)))));
-        $endNextHourElevation = max(0.0, sin(deg2rad(max(0, min(180, ($currentHourFloat + 1.0 - 6.5) / 11.75 * 180)))));
+        // 1. Next 1 hour generation prediction (kWh), sun curve between
+        // today's real sunrise and sunset.
+        $currentSunElevation = max(0.01, $sunElevationAt($currentHourFloat));
+        $midNextHourElevation = $sunElevationAt($currentHourFloat + 0.5);
+        $endNextHourElevation = $sunElevationAt($currentHourFloat + 1.0);
 
         // Average sun elevation over the next 60 minutes (Simpson's rule: (start + 4*mid + end) / 6)
         $avgNextHourElevation = ($currentSunElevation + (4.0 * $midNextHourElevation) + $endNextHourElevation) / 6.0;
@@ -921,7 +934,7 @@ class ISolarCloudService
         // Allow realistic morning ramp-up (up to 1.35x before 11 AM) and smooth afternoon decline
         $maxNext1hCap = $currentHourFloat < 11.5 ? 1.35 : 1.06;
         $nextHourPowerRatio = max(0.0, min($maxNext1hCap, $blendedNext1hRatio));
-        $predictedNextHourKwh = $isNight ? 0.00 : round($totalLiveKw * $nextHourPowerRatio, 2);
+        $predictedNextHourKwh = ($isNight || $dayState['telemetry_unavailable']) ? 0.00 : round($totalLiveKw * $nextHourPowerRatio, 2);
 
         // Company-wise 1-Hour Predictions
         $companyPredictions = [];
@@ -986,7 +999,7 @@ class ISolarCloudService
             ];
         });
 
-        if ($currentHourFloat < 18.25 && $currentHourFloat >= 6.5 && $activeKw > 0) {
+        if ($dayState['is_daytime'] && $activeKw > 0) {
             // Find today's peak irradiance from Open-Meteo hourly profile (typically at 12 PM - 1 PM)
             $maxDayIrradiance = 860.0;
             foreach ($daylightProfile as $dpItem) {
@@ -1024,11 +1037,16 @@ class ISolarCloudService
             }
             $effectiveNoonPeakKw = ($liveWeight * $liveImpliedPeakKw) + ((1.0 - $liveWeight) * $weatherAdjustedPeakKw);
 
-            for ($h = $nowHour; $h <= 18; $h++) {
-                // Midpoint of hour h (for 18:00, sunset is ~18:20 so effective generation fraction is smaller)
-                $midHour = $h === 18 ? 18.10 : ($h + 0.5);
-                $hourDurationFactor = $h === 18 ? 0.35 : 1.0;
-                $hourElevation = max(0.0, sin(deg2rad(max(0, min(180, ($midHour - 6.5) / 11.75 * 180)))));
+            $sunsetHour = (int) floor($sunsetFloat);
+            for ($h = $nowHour; $h <= $sunsetHour; $h++) {
+                // Last hour only counts up to today's real sunset.
+                $isLastHour = $h === $sunsetHour;
+                $hourDurationFactor = $isLastHour ? max(0.0, min(1.0, $sunsetFloat - $h)) : 1.0;
+                if ($hourDurationFactor <= 0.0) {
+                    continue;
+                }
+                $midHour = $h + ($hourDurationFactor / 2.0);
+                $hourElevation = $sunElevationAt($midHour);
                 $rad = isset($daylightProfile[$h]['radiation_w_m2']) && (float) $daylightProfile[$h]['radiation_w_m2'] > 10
                     ? (float) $daylightProfile[$h]['radiation_w_m2']
                     : round($hourElevation * 860, 0);
@@ -1042,6 +1060,9 @@ class ISolarCloudService
                     // Blend current live telemetry power with model hour power for the active hour
                     $estHourKw = round(((0.65 * $activeKw) + (0.35 * $modelHourKw)) * $hourDurationFactor, 1);
                     $minLeft = max(0, 60 - (int) $now->format('i'));
+                    if ($sunsetAt) {
+                        $minLeft = min($minLeft, max(0, (int) $now->diffInMinutes($sunsetAt, false)));
+                    }
                     $frac = $minLeft / 60.0;
                     $thisHourRemainingKwh = round($estHourKw * $frac, 1);
                     $totalRemainingPredictedKwh += $thisHourRemainingKwh;
@@ -1054,7 +1075,7 @@ class ISolarCloudService
                     ];
                 } else {
                     // For the immediately upcoming hour (nowHour + 1), smoothly bridge live power and model curve
-                    if ($h === $nowHour + 1 && $h < 18) {
+                    if ($h === $nowHour + 1 && $h < $sunsetHour) {
                         $estKwh = round((0.30 * ($activeKw * $nextHourPowerRatio)) + (0.70 * $modelHourKw), 1);
                     } else {
                         $estKwh = round($modelHourKw, 1);
@@ -1077,9 +1098,8 @@ class ISolarCloudService
         $heatLossPct = (float) ($weatherData['heat_loss']['heat_loss_pct'] ?? 0.0);
         $heatLossKw = $activeKw > 0 ? round($activeKw * ($heatLossPct / 100.0), 1) : 0.0;
 
-        // Day/Night and active generation detection
-        $isNight = ($currentHourFloat > 18.2 || $currentHourFloat < 6.5 || $totalLiveKw <= 0);
-        $isDaytimeGenerationActive = (!$isNight && $currentHourFloat >= 10.5 && $currentHourFloat <= 18.0 && $totalLiveKw > 0);
+        // Day/night already decided by clock + sunrise/sunset above.
+        $isDaytimeGenerationActive = ($dayState['is_daytime'] && $currentHourFloat >= 10.5 && $currentHourFloat < $sunsetFloat && $totalLiveKw > 0);
 
         // ── 1. Inverter Underperformance Analysis (3-Layer Smart Self-Baseline + Active String Normalization) ──
         $allOnlineInvertersList = [];
@@ -1526,9 +1546,16 @@ class ISolarCloudService
         $startTimeStr = $now->format('h:i A');
         $endTimeStr = $nextHour->format('h:i A');
         $dateStr = $now->format('d M Y');
-        $timeWindowStr = $isNight ? 'Sunrise (~06:30 AM)' : "{$startTimeStr} - {$endTimeStr}";
-        $timeWindowFull = $isNight ? 'Next Generation at Sunrise (~06:30 AM)' : "{$dateStr}, {$startTimeStr} to {$endTimeStr}";
-        $eodTargetTime = "{$dateStr}, 06:30 PM (Sunset)";
+        $estimateTag = $dayState['sun_times_is_estimate'] ? ' (estimate)' : '';
+        $timeWindowStr = $isNight
+            ? ('Sunrise '.($dayState['next_generation_time'] ?? 'time unavailable').$estimateTag)
+            : "{$startTimeStr} - {$endTimeStr}";
+        $timeWindowFull = $isNight
+            ? ('Next Generation at Sunrise '.($dayState['next_generation_at'] ?? 'time unavailable').$estimateTag)
+            : "{$dateStr}, {$startTimeStr} to {$endTimeStr}";
+        $eodTargetTime = $dayState['sunset'] ? $dayState['sunset'].' (Sunset)'.$estimateTag : 'Sunset time unavailable';
+        $forecastAvailable = (bool) ($dayState['is_daytime'] && $totalLiveKw > 0);
+        $eodAvailable = (bool) ($dayState['is_final'] || $forecastAvailable);
 
         return [
             'live' => $isLive,
@@ -1564,6 +1591,20 @@ class ISolarCloudService
                 'hourly_forecast' => $remainingHoursProfile,
                 'heat_loss_kw' => $heatLossKw,
                 'heat_loss_pct' => $heatLossPct,
+                'heat_loss_label' => SolarDayState::heatLossLabel($heatLossPct),
+                'state' => $dayState,
+                'phase' => $dayState['phase'],
+                'is_final' => $dayState['is_final'],
+                'telemetry_unavailable' => $dayState['telemetry_unavailable'],
+                'forecast_available' => $forecastAvailable,
+                'eod_available' => $eodAvailable,
+                'eod_label' => $dayState['eod_label'],
+                'next_generation_at' => $dayState['next_generation_at'],
+                'next_generation_date' => $dayState['next_generation_date'],
+                'irradiance_is_estimate' => (bool) ($weatherData['irradiance_is_estimate'] ?? false),
+                'weather_source' => $weatherData['weather_source'] ?? null,
+                'remaining_kwh' => number_format($totalRemainingPredictedKwh, 2, '.', ''),
+                'actual_today_kwh' => number_format($totalTodayKwh, 2, '.', ''),
             ],
             'cleaning_system' => [
                 'is_window_active' => $isSoilingWindowActive,
@@ -1624,6 +1665,9 @@ class ISolarCloudService
             'realtime_power_kw' => number_format($totalLiveKw, 2, '.', ''),
             'today_units_kwh' => number_format($totalTodayKwh, 2, '.', ''),
             'installed_capacity_mwp' => '3.00 MWp',
+            // No capacity column exists in migrations/models, so this legacy
+            // value is UNVERIFIED and the reference UI does not display it.
+            'installed_capacity_verified' => false,
             'online_count' => $totalOnline,
             'total_inverters' => $totalInverters,
             'companies' => $companiesData,
