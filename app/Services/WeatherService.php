@@ -15,7 +15,7 @@ class WeatherService
      */
     public function getWeather(float $latitude = 22.201360, float $longitude = 71.494960, string $locationName = 'Sarva, Botad'): array
     {
-        $cacheKey = "solar_weather_{$latitude}_{$longitude}_v7";
+        $cacheKey = "solar_weather_{$latitude}_{$longitude}_v8";
 
         return Cache::remember($cacheKey, 300, function () use ($latitude, $longitude, $locationName) {
             try {
@@ -25,12 +25,13 @@ class WeatherService
                     'longitude' => $longitude,
                     'current' => 'temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,precipitation,shortwave_radiation_instant',
                     'hourly' => 'precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,shortwave_radiation_instant,temperature_2m',
-                    'forecast_days' => 2,
+                    'daily' => 'sunrise,sunset',
+                    'forecast_days' => 3,
                     'timezone' => 'Asia/Kolkata',
                 ]);
 
                 if (! $response->successful()) {
-                    return $this->fallbackWeather($locationName);
+                    return $this->fallbackWeather($locationName, $latitude, $longitude);
                 }
 
                 $data = $response->json();
@@ -58,11 +59,14 @@ class WeatherService
 
                 // Accurate Live Solar Irradiance
                 $currentRadRaw = $current['shortwave_radiation_instant'] ?? null;
-                if ($currentRadRaw !== null && is_numeric($currentRadRaw) && (float) $currentRadRaw > 0) {
-                    $radiationNow = (float) $currentRadRaw;
-                } elseif (isset($hourlyRadiation[$currentHourInt]) && (float) $hourlyRadiation[$currentHourInt] > 0) {
-                    $radiationNow = (float) $hourlyRadiation[$currentHourInt];
+                $irradianceIsEstimate = false;
+                if ($currentRadRaw !== null && is_numeric($currentRadRaw)) {
+                    $radiationNow = max(0.0, (float) $currentRadRaw);
+                } elseif (isset($hourlyRadiation[$currentHourInt]) && is_numeric($hourlyRadiation[$currentHourInt])) {
+                    $radiationNow = max(0.0, (float) $hourlyRadiation[$currentHourInt]);
                 } elseif ($currentHourFloat >= 6.0 && $currentHourFloat <= 18.5) {
+                    // Formula only. The API marks this as an estimate, never a measured value.
+                    $irradianceIsEstimate = true;
                     $sunFactor = sin(deg2rad(max(0, min(180, ($currentHourFloat - 6.0) / 12.5 * 180))));
                     $radiationNow = round($sunFactor * 890.0, 1);
                 } else {
@@ -265,7 +269,20 @@ class WeatherService
                     ];
                 }
 
+                $daily = $data['daily'] ?? [];
+                $sunTimes = (! empty($daily['sunrise'][0]) && ! empty($daily['sunset'][0]))
+                    ? [
+                        'today_sunrise' => $daily['sunrise'][0],
+                        'today_sunset' => $daily['sunset'][0],
+                        'tomorrow_sunrise' => $daily['sunrise'][1] ?? null,
+                        'source' => 'open_meteo',
+                    ]
+                    : $this->calculatedSunTimes($latitude, $longitude);
+
                 return [
+                    'weather_source' => 'open_meteo',
+                    'irradiance_is_estimate' => $irradianceIsEstimate,
+                    'sun_times' => $sunTimes,
                     'temp' => "{$tempC}°C",
                     'temperature_num' => $tempC,
                     'temperature' => $tempC,
@@ -288,7 +305,7 @@ class WeatherService
                 ];
             } catch (Exception $e) {
                 Log::warning('Weather fetch error', ['error' => $e->getMessage()]);
-                return $this->fallbackWeather($locationName);
+                return $this->fallbackWeather($locationName, $latitude, $longitude);
             }
         });
     }
@@ -325,9 +342,33 @@ class WeatherService
         return ['label' => 'Clear', 'type' => 'sunny', 'icon' => 'sun'];
     }
 
-    private function fallbackWeather(string $locationName): array
+    private function calculatedSunTimes(float $latitude, float $longitude): array
     {
+        // PHP astronomical calculation for this latitude/longitude.
+        // Labelled an estimate in the UI, never shown as a weather service value.
+        $tz = Carbon::now()->getTimezone();
+        $today = date_sun_info(Carbon::today()->timestamp, $latitude, $longitude);
+        $tomorrow = date_sun_info(Carbon::tomorrow()->timestamp, $latitude, $longitude);
+        $fmt = fn ($ts) => $ts ? Carbon::createFromTimestamp((int) $ts, $tz)->format('Y-m-d\TH:i') : null;
         return [
+            'today_sunrise' => $fmt($today['sunrise'] ?? null),
+            'today_sunset' => $fmt($today['sunset'] ?? null),
+            'tomorrow_sunrise' => $fmt($tomorrow['sunrise'] ?? null),
+            'source' => 'solar_calculation_estimate',
+        ];
+    }
+
+    private function fallbackWeather(string $locationName, float $latitude = 22.201360, float $longitude = 71.494960): array
+    {
+        $sunTimes = $this->calculatedSunTimes($latitude, $longitude);
+        $now = Carbon::now();
+        $sunrise = $sunTimes['today_sunrise'] ? Carbon::parse($sunTimes['today_sunrise']) : null;
+        $sunset = $sunTimes['today_sunset'] ? Carbon::parse($sunTimes['today_sunset']) : null;
+        $isDay = $sunrise && $sunset && $now->gte($sunrise) && $now->lt($sunset);
+        return [
+            'weather_source' => 'fallback_estimate',
+            'irradiance_is_estimate' => true,
+            'sun_times' => $sunTimes,
             'temp' => '32°C',
             'temperature_num' => 32.0,
             'condition' => 'Sunny',
@@ -337,22 +378,15 @@ class WeatherService
             'wind_kmh' => 12.0,
             'wind_gusts_kmh' => 16.0,
             'location' => $locationName,
-            'solar_irradiance' => 750.0,
-            'solar_irradiance_next' => 720.0,
+            'solar_irradiance' => $isDay ? 750.0 : 0.0,
+            'solar_irradiance_next' => $isDay ? 720.0 : 0.0,
             'rain_alert' => null,
             'storm_alert' => null,
-            'washing_advice' => [
-                'can_wash' => true,
-                'status' => 'good_to_wash',
-                'badge' => '☀️ ઉત્તમ હવામાન',
-                'title' => 'પ્લેટો ધોવા માટે અનુકૂળ સમય',
-                'message' => 'આગામી સમયમાં સારો તડકો રહેશે. પ્લેટો સાફ કરવાથી મહત્તમ જનરેશન મળશે.',
-                'theme' => 'success',
-            ],
+            'washing_advice' => null,
             'heat_loss' => [
                 'ambient_temp_c' => 32.0,
                 'cell_temp_c' => 58.0,
-                'heat_loss_pct' => 12.5,
+                'heat_loss_pct' => $isDay ? 12.5 : 0.0,
                 'loss_status' => 'moderate',
                 'title' => 'તાપમાન કારણે પાવર લોસ: -12.5%',
                 'description' => 'પેનલ સેલ તાપમાન ~58°C છે, જેથી ગરમીના લીધે અંદાજે 12.5% પાવર લોસ થાય છે.',
