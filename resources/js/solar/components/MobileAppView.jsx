@@ -55,7 +55,7 @@ import {
     Split
 } from 'lucide-react';
 import {api, logout} from '../api';
-import LiveSolarReference from './LiveSolarReference';
+import ISolarCloudVisualizer from './ISolarCloudVisualizer';
 import NotificationPermissionModal from './NotificationPermissionModal';
 import VoiceCallModal, { unlockVoiceCallAudio } from './VoiceCallModal';
 import ManageAiCallsModal from './ManageAiCallsModal';
@@ -1421,20 +1421,130 @@ export default function MobileAppView({
                         )}
                     </div>
 
-                    {/* Reference Live Solar UI: hero, KPIs, flow, analytics,
-                        diagnostics summary, quick actions, plants, PV.
-                        Detailed alerts and plant list stay below. */}
-                    <LiveSolarReference
-                        data={data}
-                        weather={weather}
-                        predictions={predictions}
-                        cleaningAlerts={cleaningAlerts}
-                        can={can}
-                        setPage={setPage}
-                        attendanceTargetPage={attendanceTargetPage}
-                        onMore={() => setMoreMenuOpen(true)}
-                        isEmployee={user.role === 'employee'}
-                    />
+                    {/* 3. 3D ANIMATED ISOLARCLOUD ENERGY FLOW VISUALIZER */}
+                    <div className="mobile-visualizer-container">
+                        <ISolarCloudVisualizer
+                            data={data}
+                            weather={weather}
+                            isEmployee={user.role === 'employee'}
+                        />
+                    </div>
+
+                    {/* 3.5. SOLAR PREDICTIONS & GENERATION FORECAST ROW (MATCHING DESKTOP CARDS) */}
+                    <div className="mobile-predictions-container">
+                        {/* Upcoming 1-Hour Prediction Card */}
+                        <div className="mob-pred-card-main">
+                            <div className="mob-pred-top-row">
+                                <div className="mob-pred-left-info">
+                                    <div className="mob-pred-icon-box green">
+                                        <Zap size={15}/>
+                                    </div>
+                                    <div className="mob-pred-titles">
+                                        <small className="mob-pred-kicker">
+                                            1-HOUR FORECAST ({predictions.time_window || 'Next 60m'})
+                                        </small>
+                                        <strong className="mob-pred-heading">
+                                            {predictions.telemetry_unavailable ? 'Live data unavailable' : predictions.phase && predictions.phase !== 'daytime' ? `Next Generation · ${predictions.next_generation_date || 'Sunrise'}` : `Upcoming Generation · ${predictions.date || 'Today'}`}
+                                        </strong>
+                                    </div>
+                                </div>
+                                <div className="mob-pred-val-badge">
+                                    <span className="mob-pred-num">{predictions.next_1h_kwh || '0.00'}</span>
+                                    <span className="mob-pred-unit">kWh</span>
+                                </div>
+                            </div>
+
+                            {/* Company Breakdown Pills */}
+                            {predictions.companies && predictions.companies.length > 0 && (
+                                <div className="mob-pred-companies-wrap">
+                                    {predictions.companies.map(cp => (
+                                        <span key={cp.company_id} className="mob-pred-company-pill">
+                                            <span className="mob-pill-name">{cp.company_name.replace(' Green Energy', '').replace(' Solar', '')}:</span>
+                                            <b className="mob-pill-kwh">{cp.next_1h_kwh} kWh</b>
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Dual Row for EOD & Solar Irradiance & Heat Loss */}
+                        <div className="mob-pred-duo-grid">
+                            <div className="mob-pred-mini-card">
+                                <div className="mob-pred-mini-left">
+                                    <div className="mob-pred-icon-box purple">
+                                        <TrendingUp size={15}/>
+                                    </div>
+                                    <div className="mob-pred-titles">
+                                        <small className="mob-pred-kicker">{(predictions.eod_label || 'EOD Estimate').toUpperCase()}</small>
+                                        <strong className="mob-pred-heading">
+                                            {predictions.eod_target_time || 'Sunset time unavailable'}
+                                        </strong>
+                                    </div>
+                                </div>
+                                <div className="mob-pred-val-badge">
+                                    {predictions.eod_available === false ? <span className="mob-pred-num">Unavailable</span> : <><span className="mob-pred-num">{predictions.eod_units_kwh || '0.00'}</span>
+                                    <span className="mob-pred-unit">kWh</span></>}
+                                </div>
+                            </div>
+
+                            <div className="mob-pred-mini-card">
+                                <div className="mob-pred-mini-left">
+                                    <div className="mob-pred-icon-box yellow">
+                                        <Sun size={15}/>
+                                    </div>
+                                    <div className="mob-pred-titles">
+                                        <small className="mob-pred-kicker">WEATHER IRRADIANCE{predictions.irradiance_is_estimate ? ' (ESTIMATE)' : ''}</small>
+                                        <strong className="mob-pred-heading">Solar Intensity</strong>
+                                    </div>
+                                </div>
+                                <div className="mob-pred-val-badge">
+                                    <span className="mob-pred-num">{predictions.irradiance_w_m2 !== undefined && predictions.irradiance_w_m2 !== null ? predictions.irradiance_w_m2 : 0}</span>
+                                    <span className="mob-pred-unit">W/m²</span>
+                                </div>
+                            </div>
+
+                            {/* Heat Loss Card in Mobile */}
+                            {predictions.heat_loss_pct !== undefined && (
+                                <div className="mob-pred-mini-card mob-pred-full-width">
+                                    <div className="mob-pred-mini-left">
+                                        <div className="mob-pred-icon-box red" style={{background: '#fee2e2', color: '#dc2626'}}>
+                                            <Thermometer size={15}/>
+                                        </div>
+                                        <div className="mob-pred-titles">
+                                            <small className="mob-pred-kicker">HEAT EFFICIENCY LOSS</small>
+                                            <strong className="mob-pred-heading">Cell Temp: ~{weather.heat_loss?.cell_temp_c || 50}°C</strong>
+                                        </div>
+                                    </div>
+                                    <div className="mob-pred-val-badge" style={{color: '#dc2626'}}>
+                                        <span className="mob-pred-num">{predictions.heat_loss_label || (Number(predictions.heat_loss_pct) > 0 ? `-${predictions.heat_loss_pct}%` : '0%')}</span>
+                                        <span className="mob-pred-unit">({predictions.heat_loss_kw || 0} kW)</span>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* 📊 Hourly Generation Forecast Timeline (Horizon Bar for Mobile) */}
+                        {predictions.hourly_forecast && predictions.hourly_forecast.length > 0 && (
+                            <div className="hourly-forecast-strip" style={{marginTop: '10px'}}>
+                                <div className="hourly-forecast-head">
+                                    <div className="hourly-forecast-title">
+                                        <Sparkles size={13} style={{color: '#0284c7'}}/>
+                                        <b>{currentLang === 'en' ? 'Hourly Generation Forecast' : 'કલાકવાર ઉત્પાદન અંદાજ (Hourly Forecast)'}</b>
+                                    </div>
+                                    <span className="hourly-forecast-sub">{currentLang === 'en' ? 'Till Evening' : 'સાંજ સુધી'}</span>
+                                </div>
+                                <div className="hourly-forecast-pills-row">
+                                    {predictions.hourly_forecast.map((hf, hIdx) => (
+                                        <div key={hIdx} className={`hourly-pred-card ${hf.status === 'current' ? 'is-current' : ''}`}>
+                                            <span className="hourly-card-time">{hf.hour}</span>
+                                            <b className="hourly-card-kwh">{hf.status === 'current' && hf.remaining_kwh !== undefined ? hf.remaining_kwh : hf.kwh} <small>kWh{hf.status === 'current' ? ' left' : ''}</small></b>
+                                            <span className="hourly-card-rad">☀️ {hf.irradiance} W/m²</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
 
                     {/* 4. GUJARATI CLEANING & SMART DIAGNOSTIC ALERTS SECTION */}
                     <section className="cleaning-alert-section" style={{margin: '12px 0'}}>
@@ -1937,6 +2047,60 @@ export default function MobileAppView({
                             </div>
                         )}
                     </section>
+
+                    {/* 5. MODERN 4-TOUCH ACTION GRID */}
+                    <div className="mobile-action-grid-section">
+                        <h4 className="mobile-sec-heading">Quick Actions</h4>
+                        <div className="mobile-quick-actions-bar">
+                            <button
+                                type="button"
+                                className="mqa-btn"
+                                onClick={() => {
+                                    playNavClickSound();
+                                    setPage('entry');
+                                }}
+                            >
+                                <div className="mqa-icon-wrap clip-wrap"><ClipboardPlus size={20}/></div>
+                                <span>Daily Entry</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                className="mqa-btn"
+                                onClick={() => {
+                                    playNavClickSound();
+                                    setPage(attendanceTargetPage);
+                                }}
+                            >
+                                <div className="mqa-icon-wrap user-wrap"><UserCheck size={20}/></div>
+                                <span>Attendance</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                className="mqa-btn"
+                                onClick={() => {
+                                    playNavClickSound();
+                                    setPage('reports');
+                                }}
+                            >
+                                <div className="mqa-icon-wrap bar-wrap"><BarChart3 size={20}/></div>
+                                <span>Reports</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                className="mqa-btn"
+                                onClick={() => {
+                                    playNavClickSound();
+                                    setPage('expenses');
+                                }}
+                            >
+                                <div className="mqa-icon-wrap rupee-wrap"><IndianRupee size={20}/></div>
+                                <span>Expenses</span>
+                            </button>
+                        </div>
+                    </div>
 
                     {/* 6. COMPANY PLANTS & INVERTER LIST */}
                     <div className="mobile-plants-section">
