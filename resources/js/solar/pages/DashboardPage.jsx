@@ -1312,7 +1312,7 @@ export default function DashboardPage({companyId, currentUser}) {
                             </div>
                             <div className="prediction-chip-text">
                                 <small>1-HOUR FORECAST ({predictions.time_window || 'Next 60m'})</small>
-                                <b>Upcoming Generation · {predictions.date || 'Today'}</b>
+                                <b>{predictions.telemetry_unavailable ? 'Live data unavailable' : predictions.phase && predictions.phase !== 'daytime' ? `Next Generation · ${predictions.next_generation_date || 'Sunrise'}` : `Upcoming Generation · ${predictions.date || 'Today'}`}</b>
                             </div>
                         </div>
                         <div className="prediction-chip-val">
@@ -1339,12 +1339,12 @@ export default function DashboardPage({companyId, currentUser}) {
                             <TrendingUp size={15}/>
                         </div>
                         <div className="prediction-chip-text">
-                            <small>EOD ESTIMATE (ACCURATE BELL-CURVE)</small>
-                            <b>Sunset ({predictions.eod_target_time ? predictions.eod_target_time.replace(' (Sunset)', '') : '06:30 PM'})</b>
+                            <small>{(predictions.eod_label || 'EOD Estimate').toUpperCase()}</small>
+                            <b>{predictions.eod_target_time || 'Sunset time unavailable'}</b>
                         </div>
                     </div>
                     <div className="prediction-chip-val">
-                        {predictions.eod_units_kwh || '0.00'} <span>kWh</span>
+                        {predictions.eod_available === false ? 'Unavailable' : <>{predictions.eod_units_kwh || '0.00'} <span>kWh</span></>}
                     </div>
                 </div>
 
@@ -1354,7 +1354,7 @@ export default function DashboardPage({companyId, currentUser}) {
                             <Sun size={15}/>
                         </div>
                         <div className="prediction-chip-text">
-                            <small>IRRADIANCE</small>
+                            <small>WEATHER IRRADIANCE{predictions.irradiance_is_estimate ? ' (ESTIMATE)' : ''}</small>
                             <b>Solar Intensity</b>
                         </div>
                     </div>
@@ -1379,7 +1379,7 @@ export default function DashboardPage({companyId, currentUser}) {
                             </div>
                         </div>
                         <div className="prediction-chip-val" style={{color: '#dc2626'}}>
-                            -{predictions.heat_loss_pct}% <span>({predictions.heat_loss_kw || 0} kW)</span>
+                            {predictions.heat_loss_label || (Number(predictions.heat_loss_pct) > 0 ? `-${predictions.heat_loss_pct}%` : '0%')} <span>({predictions.heat_loss_kw || 0} kW)</span>
                         </div>
                     </div>
                 )}
@@ -1399,7 +1399,7 @@ export default function DashboardPage({companyId, currentUser}) {
                         {predictions.hourly_forecast.map((hf, hIdx) => (
                             <div key={hIdx} className={`hourly-pred-card ${hf.status === 'current' ? 'is-current' : ''}`}>
                                 <span className="hourly-card-time">{hf.hour}</span>
-                                <b className="hourly-card-kwh">{hf.kwh} <small>kWh</small></b>
+                                <b className="hourly-card-kwh">{hf.status === 'current' && hf.remaining_kwh !== undefined ? hf.remaining_kwh : hf.kwh} <small>kWh{hf.status === 'current' ? ' left' : ''}</small></b>
                                 <span className="hourly-card-rad">☀️ {hf.irradiance} W/m²</span>
                             </div>
                         ))}
