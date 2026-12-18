@@ -307,10 +307,15 @@ class SharedExpenseService
         $minExpenseDate = $allExpenses->where('status', '!=', 'cancelled')->min('expense_date')?->toDateString() ?? '2026-08-01';
         $maxExpenseDate = $allExpenses->where('status', '!=', 'cancelled')->max('expense_date')?->toDateString() ?? today()->toDateString();
 
+        $currentExpenses = $this->currentPeriodExpenses($expenses, $settlements);
+
         return [
             'settings' => $this->settings(),
             'summary' => $this->summary($pairs, $companyId, $entries),
-            'gujarati_summary' => $this->gujaratiCompanySummary($expenses, $allPairs, $companyId),
+            // Current hisaab only: once every balance is settled the pool
+            // restarts from zero and settled expenses live in history only.
+            'gujarati_summary' => $this->gujaratiCompanySummary($currentExpenses, $allPairs, $companyId),
+            'settlements_history' => $this->settlementsHistory($expenses, $settlements, $companyId),
             'balances' => $pairs->values()->all(),
             'entries' => $entries->all(),
             'from' => $from->toDateString(),
@@ -493,6 +498,138 @@ class SharedExpenseService
 
         return collect($this->pairBalances($expenses, $settlements))
             ->first(fn (array $pair) => $pair['company_ids'] === collect([$firstCompanyId, $secondCompanyId])->sort()->values()->all());
+    }
+
+    /**
+     * Expenses belonging to the current, not yet fully settled hisaab.
+     *
+     * Events are replayed in recorded order. Whenever a settlement brings
+     * every company pair balance to zero, that point closes the period:
+     * expenses recorded up to it stay in the ledger/history but no longer
+     * count in the current pool, paid or expected share. Expenses recorded
+     * after it (including backdated ones) start the new hisaab from zero.
+     */
+    private function currentPeriodExpenses(Collection $expenses, Collection $settlements): Collection
+    {
+        if ($settlements->isEmpty()) {
+            return $expenses->values();
+        }
+
+        $events = collect();
+        foreach ($expenses as $expense) {
+            $events->push([
+                'recorded_at' => $expense->created_at?->format('Y-m-d H:i:s.u') ?? $expense->expense_date->toDateString(),
+                'type' => 'expense',
+                'id' => $expense->id,
+                'expense' => $expense,
+            ]);
+        }
+        foreach ($settlements as $settlement) {
+            $events->push([
+                'recorded_at' => $settlement->created_at?->format('Y-m-d H:i:s.u') ?? $settlement->settled_on->toDateString(),
+                'type' => 'settlement',
+                'id' => $settlement->id,
+                'settlement' => $settlement,
+            ]);
+        }
+        $events = $events->sortBy(fn (array $event) => $event['recorded_at'].' '.($event['type'] === 'expense' ? '0' : '1').' '.str_pad((string) $event['id'], 12, '0', STR_PAD_LEFT))->values();
+
+        $balances = [];
+        $periodStartIndex = 0;
+        foreach ($events as $index => $event) {
+            if ($event['type'] === 'expense') {
+                foreach ($event['expense']->allocations as $allocation) {
+                    if ($allocation->company_id !== $event['expense']->payer_company_id && abs((float) $allocation->share_amount) > 0.0001) {
+                        $this->applyPairAmount($balances, $allocation->company_id, $event['expense']->payer_company_id, $this->moneyCents($allocation->share_amount));
+                    }
+                }
+                continue;
+            }
+
+            $settlement = $event['settlement'];
+            $this->applyPairAmount($balances, $settlement->from_company_id, $settlement->to_company_id, -$this->moneyCents($settlement->amount));
+            $allCleared = collect($balances)->every(fn (array $pair) => $pair['cents'] === 0);
+            if ($allCleared) {
+                $periodStartIndex = $index + 1;
+            }
+        }
+
+        return $events->slice($periodStartIndex)
+            ->where('type', 'expense')
+            ->map(fn (array $event) => $event['expense'])
+            ->values();
+    }
+
+    /**
+     * Complete settlement record for the Settlement History tab, newest
+     * first, with the pair balance that remained after each settlement.
+     */
+    private function settlementsHistory(Collection $expenses, Collection $settlements, ?int $companyId): array
+    {
+        $statuses = $this->settlementStatuses($expenses, $settlements);
+        $remaining = $this->settlementRemainingBalances($expenses, $settlements);
+
+        return $settlements
+            ->filter(fn (ExpenseSettlement $settlement) => ! $companyId || in_array($companyId, [$settlement->from_company_id, $settlement->to_company_id], true))
+            ->sortByDesc(fn (ExpenseSettlement $settlement) => $settlement->settled_on->toDateString().' '.($settlement->created_at?->format('Y-m-d H:i:s.u') ?? '').' '.str_pad((string) $settlement->id, 12, '0', STR_PAD_LEFT))
+            ->map(fn (ExpenseSettlement $settlement) => [
+                'id' => $settlement->id,
+                'date' => $settlement->settled_on->toDateString(),
+                'settled_at' => $settlement->created_at?->format('d M Y, h:i A'),
+                'from_company' => $settlement->fromCompany,
+                'to_company' => $settlement->toCompany,
+                'amount' => (float) $settlement->amount,
+                'settlement_type' => ($statuses[$settlement->id] ?? 'partial') === 'cleared' ? 'full' : 'partial',
+                'remaining_balance' => $remaining[$settlement->id] ?? 0.0,
+                'payment_mode' => $settlement->payment_mode ?? 'bank_transfer',
+                'notes' => $settlement->notes,
+                'creator' => $settlement->creator,
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function settlementRemainingBalances(Collection $expenses, Collection $settlements): array
+    {
+        $events = collect();
+        foreach ($expenses as $expense) {
+            foreach ($expense->allocations as $allocation) {
+                if ($allocation->company_id !== $expense->payer_company_id && abs((float) $allocation->share_amount) > 0.0001) {
+                    $events->push([
+                        'date' => $expense->expense_date->toDateString(),
+                        'created_at' => $expense->created_at?->format('Y-m-d H:i:s.u') ?? '',
+                        'type' => 'expense',
+                        'id' => $expense->id,
+                        'from' => $allocation->company_id,
+                        'to' => $expense->payer_company_id,
+                        'cents' => $this->moneyCents($allocation->share_amount),
+                    ]);
+                }
+            }
+        }
+        foreach ($settlements as $settlement) {
+            $events->push([
+                'date' => $settlement->settled_on->toDateString(),
+                'created_at' => $settlement->created_at?->format('Y-m-d H:i:s.u') ?? '',
+                'type' => 'settlement',
+                'id' => $settlement->id,
+                'from' => $settlement->from_company_id,
+                'to' => $settlement->to_company_id,
+                'cents' => -$this->moneyCents($settlement->amount),
+            ]);
+        }
+
+        $balances = [];
+        $remaining = [];
+        foreach ($events->sortBy(fn (array $event) => $event['date'].' '.$event['created_at'].' '.($event['type'] === 'expense' ? '0' : '1').' '.str_pad((string) $event['id'], 12, '0', STR_PAD_LEFT)) as $event) {
+            $this->applyPairAmount($balances, $event['from'], $event['to'], $event['cents']);
+            if ($event['type'] === 'settlement') {
+                $key = $this->pairKey($event['from'], $event['to']);
+                $remaining[$event['id']] = abs($balances[$key]['cents'] ?? 0) / 100;
+            }
+        }
+
+        return $remaining;
     }
 
     private function settlementStatuses(Collection $expenses, Collection $settlements): array
