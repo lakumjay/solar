@@ -207,6 +207,35 @@ class SharedExpenseTest extends TestCase
             ->assertDownload('expenses-sunrise-2026-09-01-2026-09-30.xlsx');
     }
 
+    public function test_pool_restarts_from_zero_after_full_settlement_and_history_keeps_old_hisaab(): void
+    {
+        [$rajeshwari, $sunrise, $nilkanth] = $this->companies();
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $this->actingAs($admin)->postJson('/api/expenses', $this->expensePayload($rajeshwari, 300))->assertCreated();
+        $this->actingAs($admin)->postJson('/api/expense-settlements', ['settled_on' => '2026-09-21', 'from_company_id' => $sunrise->id, 'to_company_id' => $rajeshwari->id, 'amount' => 90])->assertCreated();
+        $this->actingAs($admin)->postJson('/api/expense-settlements', ['settled_on' => '2026-09-21', 'from_company_id' => $nilkanth->id, 'to_company_id' => $rajeshwari->id, 'amount' => 90])->assertCreated();
+
+        $response = $this->actingAs($admin)->getJson('/api/expenses?date_from=2026-09-01&date_to=2026-09-30')->assertOk();
+        $response->assertJsonPath('gujarati_summary.total_spent', 0);
+        foreach ($response->json('gujarati_summary.companies') as $company) {
+            $this->assertSame(0.0, (float) $company['total_paid']);
+            $this->assertSame(0.0, (float) $company['fair_share']);
+        }
+        $response->assertJsonCount(2, 'settlements_history');
+        $this->assertSame('full', $response->json('settlements_history.0.settlement_type'));
+        $this->assertSame(0.0, (float) $response->json('settlements_history.0.remaining_balance'));
+        // Old hisaab stays in the ledger: 1 expense + 2 settlements.
+        $response->assertJsonCount(3, 'entries');
+
+        $this->actingAs($admin)->postJson('/api/expenses', $this->expensePayload($sunrise, 100, 'Jay', 'New hisaab kharcha'))->assertCreated();
+        $response = $this->actingAs($admin)->getJson('/api/expenses?date_from=2026-09-01&date_to=2026-09-30')->assertOk();
+        $response->assertJsonPath('gujarati_summary.total_spent', 100);
+        $sunriseRow = collect($response->json('gujarati_summary.companies'))->firstWhere('company_id', $sunrise->id);
+        $this->assertSame(100.0, (float) $sunriseRow['total_paid']);
+        $this->assertSame(30.0, (float) $sunriseRow['fair_share']);
+        $response->assertJsonCount(2, 'settlements_history');
+    }
+
     private function companies(array $percentages = [40, 30, 30]): array
     {
         return [
