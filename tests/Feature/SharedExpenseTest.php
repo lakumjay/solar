@@ -224,8 +224,10 @@ class SharedExpenseTest extends TestCase
         $response->assertJsonCount(2, 'settlements_history');
         $this->assertSame('full', $response->json('settlements_history.0.settlement_type'));
         $this->assertSame(0.0, (float) $response->json('settlements_history.0.remaining_balance'));
-        // Old hisaab stays in the ledger: 1 expense + 2 settlements.
-        $response->assertJsonCount(3, 'entries');
+        // Ledger restarts at 0; old hisaab (1 expense + 2 settlements) is history only.
+        $response->assertJsonCount(0, 'entries');
+        $response->assertJsonCount(3, 'history_entries');
+        $response->assertJsonPath('min_date', '2026-09-22');
 
         $this->actingAs($admin)->postJson('/api/expenses', $this->expensePayload($sunrise, 100, 'Jay', 'New hisaab kharcha'))->assertCreated();
         $response = $this->actingAs($admin)->getJson('/api/expenses?date_from=2026-09-01&date_to=2026-09-30')->assertOk();
@@ -234,6 +236,8 @@ class SharedExpenseTest extends TestCase
         $this->assertSame(100.0, (float) $sunriseRow['total_paid']);
         $this->assertSame(30.0, (float) $sunriseRow['fair_share']);
         $response->assertJsonCount(2, 'settlements_history');
+        $response->assertJsonCount(1, 'entries');
+        $response->assertJsonCount(3, 'history_entries');
     }
 
     private function companies(array $percentages = [40, 30, 30]): array
