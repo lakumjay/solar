@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowRight, Calendar, CheckCircle2, Clock, FileSpreadsheet, FileText, HandCoins, History, IndianRupee, Layers, LayoutGrid, PencilLine, Plus, ReceiptIndianRupee, RotateCcw, Scale, Search, Sparkles, Split, Table, X, Zap} from 'lucide-react';
 import {api, getApiBaseUrl} from '../api';
 import {Empty, Field, Loading, Metric} from '../components/Common';
@@ -22,6 +22,7 @@ export default function ExpensesPage({currentUser}) {
     const [currentPage, setCurrentPage] = useState(1);
     const [searchQuery, setSearchQuery] = useState('');
     const PAGE_SIZE = 5;
+    const firstLoadDone = useRef(false);
 
     useEffect(() => {
         setCurrentPage(1);
@@ -40,7 +41,12 @@ export default function ExpensesPage({currentUser}) {
             const compParam = selectedCompany ? `&company_id=${selectedCompany}` : '';
             const res = await api(`expenses?date_from=${from}&date_to=${to}${compParam}`);
             setData(res);
-            if (res.min_date && from < res.min_date) {
+            if (res.min_date && !firstLoadDone.current) {
+                // Date filter starts from the new hisaab, old period is history only.
+                firstLoadDone.current = true;
+                setFrom(res.min_date);
+                if (res.min_date > to) setTo(res.min_date);
+            } else if (res.min_date && from < res.min_date) {
                 setFrom(res.min_date);
             }
             setError('');
@@ -188,6 +194,7 @@ export default function ExpensesPage({currentUser}) {
 
     const summary = data.summary;
     const settlementsHistory = data.settlements_history || [];
+    const historyEntries = data.history_entries || [];
 
     return (
         <div className="expenses-page">
@@ -366,7 +373,7 @@ export default function ExpensesPage({currentUser}) {
                             className={`cal-preset-pill ${from === data.min_date && to === data.max_date ? 'active' : ''}`}
                             onClick={() => { setFrom(data.min_date); setTo(data.max_date); }}
                         >
-                            <Sparkles size={12}/> {currentLang === 'en' ? 'Full Expense Period' : 'સંપૂર્ણ ખર્ચ સમય'} ({shortDate(data.min_date)} – {shortDate(data.max_date)})
+                            <Sparkles size={12}/> {currentLang === 'en' ? 'New Hisaab Period' : 'નવો હિસાબ સમય'} ({shortDate(data.min_date)} – {shortDate(data.max_date)})
                         </button>
                     )}
                     <button
@@ -804,6 +811,27 @@ export default function ExpensesPage({currentUser}) {
                         </div>
                     ) : (
                         <Empty title="No settlements recorded yet" detail="When companies pay outstanding balances, settlement history will appear here with full timestamps."/>
+                    )}
+                    {historyEntries.length > 0 && (
+                        <div style={{marginTop: '18px'}}>
+                            <h3 style={{margin: '0 0 4px'}}>Old hisaab entries ({historyEntries.length})</h3>
+                            <p style={{margin: '0 0 10px', color: '#64748b', fontSize: '13px'}}>Settled period entries stay here in history. The daily ledger shows the new hisaab only.</p>
+                            <div className="table-wrap">
+                                <table>
+                                    <thead><tr><th>Date</th><th>Entry</th><th>Company</th><th>Amount</th></tr></thead>
+                                    <tbody>
+                                        {historyEntries.map(entry => (
+                                            <tr key={`${entry.type}-${entry.id}`}>
+                                                <td><b>{shortDate(entry.date)}</b></td>
+                                                <td>{entry.type === 'settlement' ? `Settlement: ${entry.from_company?.name || ''} to ${entry.to_company?.name || ''}` : (entry.description || entry.type)}</td>
+                                                <td>{entry.payer_company?.name || entry.from_company?.name || ''}</td>
+                                                <td className="strong">₹{number(entry.amount)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
                     )}
                 </section>
             )}
