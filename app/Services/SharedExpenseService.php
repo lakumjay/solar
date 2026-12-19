@@ -295,17 +295,35 @@ class SharedExpenseService
         }
 
         $settlementStatuses = $this->settlementStatuses($expenses, $settlements);
-        $visibleExpenses = $allExpenses->filter(fn (SharedExpense $expense) => $expense->expense_date->betweenIncluded($from, $to))
-            ->filter(fn (SharedExpense $expense) => ! $companyId || $expense->payer_company_id === $companyId || $expense->allocations->contains(fn ($allocation) => $allocation->company_id === $companyId && (abs((float) $allocation->share_amount) > 0.0001 || (float) ($allocation->amount_paid ?? 0) > 0.0001)));
-        $visibleSettlements = $settlements->filter(fn (ExpenseSettlement $settlement) => $settlement->settled_on->betweenIncluded($from, $to))
+        // Ledger shows the current hisaab only. Once a full settlement
+        // clears every balance, older entries move to history (never
+        // deleted) and the date filter starts from the new hisaab.
+        $split = $this->periodSplit($allExpenses, $settlements);
+        $companyVisible = fn (SharedExpense $expense) => ! $companyId || $expense->payer_company_id === $companyId || $expense->allocations->contains(fn ($allocation) => $allocation->company_id === $companyId && (abs((float) $allocation->share_amount) > 0.0001 || (float) ($allocation->amount_paid ?? 0) > 0.0001));
+        $visibleExpenses = $allExpenses->whereIn('id', $split['current_expense_ids'])
+            ->filter(fn (SharedExpense $expense) => $expense->expense_date->betweenIncluded($from, $to))
+            ->filter($companyVisible);
+        $visibleSettlements = $settlements->whereIn('id', $split['current_settlement_ids'])
+            ->filter(fn (ExpenseSettlement $settlement) => $settlement->settled_on->betweenIncluded($from, $to))
             ->filter(fn (ExpenseSettlement $settlement) => ! $companyId || in_array($companyId, [$settlement->from_company_id, $settlement->to_company_id], true));
         $entries = $visibleExpenses->map(fn (SharedExpense $expense) => $this->expensePayload($expense, $user))
             ->concat($visibleSettlements->map(fn (ExpenseSettlement $settlement) => $this->settlementPayload($settlement, $settlementStatuses[$settlement->id] ?? 'partial')))
             ->sortByDesc(fn (array $entry) => $entry['date'].' '.str_pad((string) $entry['id'], 12, '0', STR_PAD_LEFT))
             ->values();
+        $historyEntries = $allExpenses->whereIn('id', $split['history_expense_ids'])->filter($companyVisible)
+            ->map(fn (SharedExpense $expense) => $this->expensePayload($expense, $user))
+            ->concat($settlements->whereIn('id', $split['history_settlement_ids'])
+                ->filter(fn (ExpenseSettlement $settlement) => ! $companyId || in_array($companyId, [$settlement->from_company_id, $settlement->to_company_id], true))
+                ->map(fn (ExpenseSettlement $settlement) => $this->settlementPayload($settlement, $settlementStatuses[$settlement->id] ?? 'partial')))
+            ->sortByDesc(fn (array $entry) => $entry['date'].' '.str_pad((string) $entry['id'], 12, '0', STR_PAD_LEFT))
+            ->values();
 
-        $minExpenseDate = $allExpenses->where('status', '!=', 'cancelled')->min('expense_date')?->toDateString() ?? '2026-08-01';
-        $maxExpenseDate = $allExpenses->where('status', '!=', 'cancelled')->max('expense_date')?->toDateString() ?? today()->toDateString();
+        $currentAll = $allExpenses->whereIn('id', $split['current_expense_ids'])->where('status', '!=', 'cancelled');
+        $minExpenseDate = $currentAll->min('expense_date')?->toDateString() ?? $split['period_start_date'];
+        $maxExpenseDate = $currentAll->max('expense_date')?->toDateString() ?? today()->toDateString();
+        if ($maxExpenseDate < $minExpenseDate) {
+            $maxExpenseDate = $minExpenseDate;
+        }
 
         $currentExpenses = $this->currentPeriodExpenses($expenses, $settlements);
 
@@ -318,6 +336,8 @@ class SharedExpenseService
             'settlements_history' => $this->settlementsHistory($expenses, $settlements, $companyId),
             'balances' => $pairs->values()->all(),
             'entries' => $entries->all(),
+            'history_entries' => $historyEntries->all(),
+            'current_period_start' => $minExpenseDate,
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
             'min_date' => $minExpenseDate,
@@ -558,6 +578,56 @@ class SharedExpenseService
             ->where('type', 'expense')
             ->map(fn (array $event) => $event['expense'])
             ->values();
+    }
+
+    /**
+     * Split recorded events at the last full settlement (every pair
+     * balance zero). Events up to and including it are history; events
+     * recorded after it are the current hisaab shown in the ledger.
+     */
+    private function periodSplit(Collection $allExpenses, Collection $settlements): array
+    {
+        $events = collect();
+        foreach ($allExpenses as $expense) {
+            $events->push(['recorded_at' => $expense->created_at?->format('Y-m-d H:i:s.u') ?? $expense->expense_date->toDateString(), 'type' => 'expense', 'id' => $expense->id, 'expense' => $expense]);
+        }
+        foreach ($settlements as $settlement) {
+            $events->push(['recorded_at' => $settlement->created_at?->format('Y-m-d H:i:s.u') ?? $settlement->settled_on->toDateString(), 'type' => 'settlement', 'id' => $settlement->id, 'settlement' => $settlement]);
+        }
+        $events = $events->sortBy(fn (array $event) => $event['recorded_at'].' '.($event['type'] === 'expense' ? '0' : '1').' '.str_pad((string) $event['id'], 12, '0', STR_PAD_LEFT))->values();
+
+        $balances = [];
+        $boundaryIndex = -1;
+        $boundaryDate = null;
+        foreach ($events as $index => $event) {
+            if ($event['type'] === 'expense') {
+                if ($event['expense']->status !== 'cancelled') {
+                    foreach ($event['expense']->allocations as $allocation) {
+                        if ($allocation->company_id !== $event['expense']->payer_company_id && abs((float) $allocation->share_amount) > 0.0001) {
+                            $this->applyPairAmount($balances, $allocation->company_id, $event['expense']->payer_company_id, $this->moneyCents($allocation->share_amount));
+                        }
+                    }
+                }
+                continue;
+            }
+            $settlement = $event['settlement'];
+            $this->applyPairAmount($balances, $settlement->from_company_id, $settlement->to_company_id, -$this->moneyCents($settlement->amount));
+            if (collect($balances)->every(fn (array $pair) => $pair['cents'] === 0)) {
+                $boundaryIndex = $index;
+                $boundaryDate = $settlement->settled_on->copy()->addDay()->toDateString();
+            }
+        }
+
+        $history = $events->slice(0, $boundaryIndex + 1);
+        $current = $events->slice($boundaryIndex + 1);
+
+        return [
+            'history_expense_ids' => $history->where('type', 'expense')->pluck('id')->all(),
+            'history_settlement_ids' => $history->where('type', 'settlement')->pluck('id')->all(),
+            'current_expense_ids' => $current->where('type', 'expense')->pluck('id')->all(),
+            'current_settlement_ids' => $current->where('type', 'settlement')->pluck('id')->all(),
+            'period_start_date' => $boundaryDate ?? ($allExpenses->where('status', '!=', 'cancelled')->min('expense_date')?->toDateString() ?? today()->toDateString()),
+        ];
     }
 
     /**
