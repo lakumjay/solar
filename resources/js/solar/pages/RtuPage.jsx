@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {Zap, ExternalLink, RefreshCw, Sun} from 'lucide-react';
+import {Zap, RefreshCw, Sun} from 'lucide-react';
 import {api} from '../api';
 
 // RTU Live design Jay ki bheji image jaisa (2026-12-21). Number image
@@ -14,9 +14,33 @@ const SHARES = [
     {key: 'nilkanth', name: 'Nilkanth Green Energy', short: 'Nilkanth', pct: 22.98},
 ];
 
+// Jay order 2026-12-21: time hamesha 12-hour AM/PM me, 24-hour kabhi nahi.
+// Backend purana format bhej de to bhi yahan convert ho jata hai.
+function fmt12(value) {
+    if (!value) return value;
+    const str = String(value).trim();
+    if (/\b(AM|PM)\b/i.test(str)) return str;
+    const m = str.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/)
+        || str.match(/^(\d{2})-(\d{2})-(\d{4})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    const t = str.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    const conv = (h, mi, sec) => {
+        const hh = Number(h);
+        const ampm = hh >= 12 ? 'PM' : 'AM';
+        const h12 = hh % 12 === 0 ? 12 : hh % 12;
+        return `${h12}:${mi}${sec ? ':' + sec : ''} ${ampm}`;
+    };
+    if (m) {
+        const isYmd = m[1].length === 4;
+        const date = isYmd ? `${m[3]}-${m[2]}-${m[1]}` : `${m[1]}-${m[2]}-${m[3]}`;
+        return `${date} ${conv(m[4], m[5], m[6])}`;
+    }
+    if (t) return conv(t[1], t[2], t[3]);
+    return str;
+}
+
 function PowerGraph({history}) {
     const pts = (history || []).filter(h => h.power_mw !== null && h.power_mw !== undefined);
-    if (pts.length < 2) {
+    if (pts.length < 1) {
         return (
             <div style={{padding: '18px', textAlign: 'center', color: '#6b7280', fontSize: '15px'}}>
                 Graph ke liye data jama ho raha hai. Thodi der me aaj ka power graph yahan dikhega.
@@ -26,7 +50,7 @@ function PowerGraph({history}) {
     const W = 360, H = 240, L = 46, R = 10, T = 20, B = 34;
     const values = pts.map(p => Number(p.power_mw));
     const maxV = Math.max(...values, 0.1) * 1.15;
-    const x = i => L + (i / (pts.length - 1)) * (W - L - R);
+    const x = i => pts.length === 1 ? (L + W - R) / 2 : L + (i / (pts.length - 1)) * (W - L - R);
     const y = v => T + (1 - v / maxV) * (H - T - B);
     const line = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(Number(p.power_mw)).toFixed(1)}`).join(' ');
     const area = `${line} L ${x(pts.length - 1).toFixed(1)} ${H - B} L ${L} ${H - B} Z`;
@@ -44,7 +68,7 @@ function PowerGraph({history}) {
             <path d={line} fill="none" stroke="#16a34a" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/>
             <circle cx={x(pts.length - 1)} cy={y(values[values.length - 1])} r="7" fill="#f59e0b" stroke="#fff" strokeWidth="3"/>
             {timeIdx.map(i => (
-                <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="13" fontWeight="700" fill="#374151">{pts[i].time}</text>
+                <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="13" fontWeight="700" fill="#374151">{fmt12(pts[i].time)}</text>
             ))}
             <text x={L} y={14} fontSize="15" fontWeight="700" fill="#6b7280">MW</text>
         </svg>
@@ -129,7 +153,7 @@ export default function RtuPage() {
                 }
             `}</style>
 
-            {/* Header image jaisa: title left, Refresh + RTU Portal right */}
+            {/* Header: title left, Refresh right. Portal button Jay order se removed 2026-12-21 */}
             <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap'}}>
                 <h2 style={{margin: 0, fontSize: '27px', fontWeight: 900, color: '#14532d', display: 'flex', alignItems: 'center', gap: '6px'}}>
                     <Zap size={28} color="#f59e0b" fill="#f59e0b"/> RTU Live Power
@@ -138,11 +162,6 @@ export default function RtuPage() {
                     <button onClick={load} style={{minHeight: '46px', padding: '0 16px', borderRadius: '12px', border: '2px solid #16a34a', background: '#fff', color: '#14532d', fontSize: '16px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer'}}>
                         <RefreshCw size={18}/> Refresh
                     </button>
-                    {data?.portal_url && (
-                        <a href={data.portal_url} target="_blank" rel="noreferrer" style={{minHeight: '46px', padding: '0 16px', borderRadius: '12px', background: '#14532d', color: '#fff', fontSize: '16px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '7px', textDecoration: 'none'}}>
-                            <ExternalLink size={18}/> RTU Portal
-                        </a>
-                    )}
                 </div>
             </div>
 
@@ -153,8 +172,8 @@ export default function RtuPage() {
                     {loading ? '...' : (total === null ? 'Live data nahi' : `${total.toFixed(3)} MW`)}
                 </div>
                 <div style={{fontSize: '16px', fontWeight: 700, lineHeight: 1.65, textShadow: '0 1px 4px rgba(0,0,0,.5)'}}>
-                    {panel?.live && <div><span style={{color: '#4ade80'}}>●</span> 4 companies live{panel.pushed_at ? ` • Updated ${panel.pushed_at}` : ''}</div>}
-                    {panel?.last_reading && <div>Portal Last Reading: {panel.last_reading} • Har 5 second auto update</div>}
+                    {panel?.live && <div><span style={{color: '#4ade80'}}>●</span> 4 companies live{panel.pushed_at ? ` • Updated ${fmt12(panel.pushed_at)}` : ''}</div>}
+                    {panel?.last_reading && <div>Portal Last Reading: {fmt12(panel.last_reading)} • Har 5 second auto update</div>}
                 </div>
             </div>
 
@@ -255,8 +274,8 @@ export default function RtuPage() {
                 <div style={{fontSize: '20px', fontWeight: 900, marginBottom: '8px', color: '#14532d'}}>📈 Aaj Ka Power Graph</div>
                 <PowerGraph history={panel?.history}/>
                 <div style={{fontSize: '14.5px', color: '#6b7280', textAlign: 'center', lineHeight: 1.7}}>
-                    {panel?.pushed_at && <div>App Update: {panel.pushed_at}</div>}
-                    {panel?.last_reading && <div>Portal Last Reading: {panel.last_reading}</div>}
+                    {panel?.pushed_at && <div>App Update: {fmt12(panel.pushed_at)}</div>}
+                    {panel?.last_reading && <div>Portal Last Reading: {fmt12(panel.last_reading)}</div>}
                 </div>
             </div>
         </div>
