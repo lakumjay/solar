@@ -1,0 +1,206 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+
+/**
+ * RTU Portal (Digital Reach) live data proxy.
+ *
+ * Backend auto-login: credentials live only in server .env (config/rtu.php).
+ * The browser never receives the password. Session cookies from the portal
+ * are cached encrypted on the server and reused; a fresh login happens
+ * only when the cached session stops working.
+ *
+ * Portal quirks verified 2026-12-21: HTTP/1.1 chunked responses get cut,
+ * HTTP/1.0 works. Login is POST /login (multipart: _token, username,
+ * password) returning JSON {status, redirect_url}. Live data is
+ * GET /dashboard/live/data?plantId=..&manufactureId=..
+ */
+class RtuController extends Controller
+{
+    public function live(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user || ! in_array($user->role, ['super_admin', 'company_admin'], true)) {
+            return response()->json(['message' => 'RTU data sirf admin ke liye hai.'], 403);
+        }
+
+        $companies = [];
+        $totalMw = 0.0;
+        $liveCount = 0;
+
+        foreach (config('rtu.companies', []) as $company) {
+            $row = [
+                'key' => $company['key'],
+                'name' => $company['name'],
+                'configured' => ! empty($company['username']) && ! empty($company['password']) && ! empty($company['plant_id']),
+                'live' => false,
+                'power_mw' => null,
+                'today_generation_mwh' => null,
+                'voltage_kv' => null,
+                'frequency_hz' => null,
+                'current_a' => null,
+                'ghi' => null,
+                'last_reading' => null,
+                'error' => null,
+            ];
+
+            if ($row['configured']) {
+                try {
+                    $data = $this->fetchLive($company);
+                    $values = [];
+                    foreach ($data['data'] ?? [] as $item) {
+                        if (isset($item['key'])) {
+                            $values[$item['key']] = $item['value'] ?? null;
+                        }
+                    }
+                    $row['live'] = true;
+                    $row['power_mw'] = isset($values['kw_total']) ? round((float) $values['kw_total'], 3) : null;
+                    $row['today_generation_mwh'] = isset($data['exp_emp']['energy_generation'])
+                        ? round((float) $data['exp_emp']['energy_generation'], 2) : null;
+                    $row['voltage_kv'] = isset($values['vr']) ? round((float) $values['vr'], 2) : null;
+                    $row['frequency_hz'] = isset($values['freq']) ? round((float) $values['freq'], 2) : null;
+                    $row['current_a'] = isset($values['ir']) ? round((float) $values['ir'], 1) : null;
+                    $row['ghi'] = isset($values['ghi']) ? round((float) $values['ghi']) : null;
+                    $row['last_reading'] = $data['pc_time'] ?? null;
+                    if ($row['power_mw'] !== null) {
+                        $totalMw += $row['power_mw'];
+                        $liveCount++;
+                    }
+                } catch (\Throwable $e) {
+                    $row['error'] = 'RTU portal se live data nahi mila.';
+                }
+            }
+
+            $companies[] = $row;
+        }
+
+        return response()->json([
+            'portal_url' => config('rtu.portal_url').'/dashboard',
+            'companies' => $companies,
+            'total_power_mw' => $liveCount ? round($totalMw, 3) : null,
+            'live_companies' => $liveCount,
+            'checked_at' => now('Asia/Kolkata')->format('d-m-Y H:i:s'),
+        ]);
+    }
+
+    private function fetchLive(array $company): array
+    {
+        $base = rtrim(config('rtu.portal_url'), '/');
+        $url = $base.'/dashboard/live/data?plantId='.urlencode($company['plant_id'])
+            .'&manufactureId='.urlencode($company['manufacture_id'] ?? '1');
+
+        $cookies = $this->cachedCookies($company['key']);
+        if ($cookies) {
+            $body = $this->httpGet($url, $cookies);
+            $json = json_decode($body, true);
+            if (is_array($json) && isset($json['data'])) {
+                return $json;
+            }
+        }
+
+        // Fresh auto-login on the backend.
+        $jar = tempnam(sys_get_temp_dir(), 'rtu');
+        try {
+            $loginPage = $this->curl($base.'/', ['cookieJar' => $jar]);
+            if (! preg_match('/name="_token" value="([^"]+)"/', $loginPage, $m)) {
+                throw new \RuntimeException('RTU login page nahi khula.');
+            }
+            $response = $this->curl($base.'/login', [
+                'cookieJar' => $jar,
+                'post' => [
+                    '_token' => $m[1],
+                    'username' => $company['username'],
+                    'password' => $company['password'],
+                ],
+            ]);
+            $login = json_decode($response, true);
+            if (! ($login['status'] ?? false) && ! str_contains($response, 'Login successful')) {
+                throw new \RuntimeException('RTU login fail.');
+            }
+            $cookieHeader = $this->cookieHeaderFromJar($jar);
+            if ($cookieHeader) {
+                Cache::put('rtu_cookies_'.$company['key'], Crypt::encryptString($cookieHeader), now()->addMinutes(25));
+            }
+            $body = $this->httpGet($url, $cookieHeader);
+            $json = json_decode($body, true);
+            if (! is_array($json) || ! isset($json['data'])) {
+                throw new \RuntimeException('RTU live data khaali aaya.');
+            }
+
+            return $json;
+        } finally {
+            @unlink($jar);
+        }
+    }
+
+    private function cachedCookies(string $key): ?string
+    {
+        try {
+            $stored = Cache::get('rtu_cookies_'.$key);
+
+            return $stored ? Crypt::decryptString($stored) : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    private function httpGet(string $url, ?string $cookieHeader): string
+    {
+        return $this->curl($url, ['cookieHeader' => $cookieHeader]);
+    }
+
+    private function curl(string $url, array $options = []): string
+    {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_0, // portal cuts HTTP/1.1 chunked replies
+            CURLOPT_TIMEOUT => 25,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_HTTPHEADER => ['X-Requested-With: XMLHttpRequest'],
+        ]);
+        if (! empty($options['cookieJar'])) {
+            curl_setopt($ch, CURLOPT_COOKIEJAR, $options['cookieJar']);
+            curl_setopt($ch, CURLOPT_COOKIEFILE, $options['cookieJar']);
+        }
+        if (! empty($options['cookieHeader'])) {
+            curl_setopt($ch, CURLOPT_COOKIE, $options['cookieHeader']);
+        }
+        if (! empty($options['post'])) {
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $options['post']); // multipart, like portal form
+        }
+        $body = curl_exec($ch);
+        $error = curl_error($ch);
+        curl_close($ch);
+        if ($body === false || $body === '') {
+            throw new \RuntimeException('RTU portal reachable nahi: '.$error);
+        }
+
+        return $body;
+    }
+
+    private function cookieHeaderFromJar(string $jar): ?string
+    {
+        if (! is_file($jar)) {
+            return null;
+        }
+        $pairs = [];
+        foreach (file($jar) as $line) {
+            if (str_starts_with($line, '#') || trim($line) === '') {
+                continue;
+            }
+            $parts = explode("\t", trim($line));
+            if (count($parts) >= 7) {
+                $pairs[] = $parts[5].'='.$parts[6];
+            }
+        }
+
+        return $pairs ? implode('; ', $pairs) : null;
+    }
+}
