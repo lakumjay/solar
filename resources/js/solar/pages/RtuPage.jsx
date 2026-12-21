@@ -234,6 +234,34 @@ export default function RtuPage() {
                 <path d="M 320 0 L 320 30" fill="none" stroke="#16a34a" strokeWidth="7" className="rtu-wire"/>
             </svg>
 
+
+            {/* 66kV thambhle 3D perspective: power door tak ja raha hai */}
+            <div style={{marginTop:'14px',borderRadius:'20px',overflow:'hidden',border:'1px solid #d9e8d0',boxShadow:'0 12px 28px rgba(20,83,45,.14)',background:'linear-gradient(180deg,#bfe3ff 0%,#e8f6ff 42%,#cfe8b8 43%,#8fbf6a 100%)'}}>
+                <svg viewBox="0 0 640 300" style={{width:'100%',display:'block'}} role="img" aria-label="66kV tower line me power door tak ja raha hai">
+                    <circle cx="560" cy="46" r="26" fill="#ffd54a" opacity="0.95"/>
+                    <polygon points="0,300 250,150 390,150 640,300" fill="#7fb35a"/>
+                    <polygon points="250,150 390,150 470,300 170,300" fill="#a8d18a" opacity="0.7"/>
+                    {/* door tak jaati taarein perspective me */}
+                    <path d="M70 92 L320 138" stroke="#14532d" strokeWidth="3" fill="none" className="rtu-wire"/>
+                    <path d="M570 92 L320 138" stroke="#14532d" strokeWidth="3" fill="none" className="rtu-wire"/>
+                    <path d="M120 118 L320 146" stroke="#166534" strokeWidth="2.5" fill="none" className="rtu-wire"/>
+                    <path d="M520 118 L320 146" stroke="#166534" strokeWidth="2.5" fill="none" className="rtu-wire"/>
+                    {/* bada thambhla aage */}
+                    <g stroke="#374151" strokeWidth="7" strokeLinecap="round" fill="none">
+                        <path d="M320 62 L268 292 M320 62 L372 292 M292 190 L348 190 M282 238 L358 238 M304 132 L336 132"/>
+                        <path d="M292 190 L336 132 M348 190 L304 132 M282 238 L348 190 M358 238 L292 190" strokeWidth="4"/>
+                        <path d="M218 84 L422 84 M248 112 L392 112" strokeWidth="6"/>
+                    </g>
+                    <g fill="#111827"><circle cx="230" cy="92" r="7"/><circle cx="410" cy="92" r="7"/><circle cx="260" cy="120" r="6"/><circle cx="380" cy="120" r="6"/></g>
+                    {/* chhota thambhla door */}
+                    <g stroke="#4b5563" strokeWidth="3.5" strokeLinecap="round" fill="none" opacity="0.9">
+                        <path d="M150 104 L132 196 M150 104 L168 196 M140 152 L160 152 M104 116 L196 116"/>
+                        <path d="M490 104 L472 196 M490 104 L508 196 M480 152 L500 152 M444 116 L536 116"/>
+                    </g>
+                    <text x="320" y="34" textAnchor="middle" fontSize="21" fontWeight="900" fill="#14532d">66 kV Line • Power Door Tak Ja Raha Hai</text>
+                </svg>
+            </div>
+
             {/* 66 kV Substation box */}
             <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '18px 16px', borderRadius: '20px', background: 'linear-gradient(120deg,#0f3d22,#166534)', color: '#fff', boxShadow: '0 8px 20px rgba(20,83,45,.35)'}}>
                 <span style={{display: 'inline-flex', padding: '8px', borderRadius: '12px', border: '2px solid rgba(255,255,255,.65)'}}><TowerIcon/></span>
