@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: rtu-relay
@@ -20,9 +21,22 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # Chain fix 2026-12-21: schedule fire na ho to bhi data na ruke.
+      # Run shuru hote hi agla run khud dispatch ho jata hai,
+      # concurrency group ki wajah se wo queue me rahega aur is run
+      # ke khatm hote hi chalu ho jayega. Watchdog: schedule cron
+      # bhi rakha hai, kabhi fire ho to extra run queue ho jayega,
+      # data duplicate nahi hoga kyunki ek samay ek hi run chalta hai.
+      - name: Agla relay round queue karo (chain)
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/rtu-relay.yml/dispatches" -f ref=main && echo "next relay queued" || echo "chain dispatch failed, schedule watchdog par nirbhar"
       - name: RTU live data push
         env:
           RTU_KASHTBHANJAN_USERNAME: ${{ secrets.RTU_KASHTBHANJAN_USERNAME }}
           RTU_KASHTBHANJAN_PASSWORD: ${{ secrets.RTU_KASHTBHANJAN_PASSWORD }}
           RTU_PUSH_SECRET: ${{ secrets.RTU_PUSH_SECRET }}
         run: python3 scripts/rtu_relay.py
+
