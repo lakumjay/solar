@@ -37,7 +37,7 @@ class RtuController extends Controller
             $row = [
                 'key' => $company['key'],
                 'name' => $company['name'],
-                'configured' => ! empty($company['username']) && ! empty($company['password']) && ! empty($company['plant_id']),
+                'configured' => (! empty($company['username']) && ! empty($company['password']) && ! empty($company['plant_id'])) || $this->pushedData($company['key']) !== null,
                 'live' => false,
                 'power_mw' => null,
                 'today_generation_mwh' => null,
@@ -51,6 +51,9 @@ class RtuController extends Controller
 
             if ($row['configured']) {
                 try {
+                    if (empty($company['username']) || empty($company['password'])) {
+                        throw new \RuntimeException('relay only');
+                    }
                     $data = $this->fetchLive($company);
                     $values = [];
                     foreach ($data['data'] ?? [] as $item) {
@@ -72,7 +75,23 @@ class RtuController extends Controller
                         $liveCount++;
                     }
                 } catch (\Throwable $e) {
-                    $row['error'] = 'RTU portal se live data nahi mila.';
+                    $pushed = $this->pushedData($company['key']);
+                    if ($pushed && (time() - (int) ($pushed['pushed_ts'] ?? 0)) < 1800) {
+                        $row['live'] = true;
+                        $row['power_mw'] = isset($pushed['power_mw']) ? round((float) $pushed['power_mw'], 3) : null;
+                        $row['today_generation_mwh'] = isset($pushed['today_generation_mwh']) ? round((float) $pushed['today_generation_mwh'], 2) : null;
+                        $row['voltage_kv'] = isset($pushed['voltage_kv']) ? round((float) $pushed['voltage_kv'], 2) : null;
+                        $row['frequency_hz'] = isset($pushed['frequency_hz']) ? round((float) $pushed['frequency_hz'], 2) : null;
+                        $row['current_a'] = isset($pushed['current_a']) ? round((float) $pushed['current_a'], 1) : null;
+                        $row['ghi'] = isset($pushed['ghi']) ? round((float) $pushed['ghi']) : null;
+                        $row['last_reading'] = $pushed['last_reading'] ?? null;
+                        if ($row['power_mw'] !== null) {
+                            $totalMw += $row['power_mw'];
+                            $liveCount++;
+                        }
+                    } else {
+                        $row['error'] = 'RTU portal se live data nahi mila.';
+                    }
                 }
             }
 
@@ -204,6 +223,54 @@ class RtuController extends Controller
         return $pairs ? implode('; ', $pairs) : null;
     }
 
+    /**
+     * Relay push: live hosting outbound port 82 band hai (verified
+     * 2026-12-21, portquiz.net:82 bhi refused), isliye RTU data ek relay
+     * (GitHub Actions, har 5 minute) portal se laakar yahan bhejta hai.
+     * Secret check ke bina kuch store nahi hota. Password yahan kabhi
+     * nahi aata, sirf live values aati hain.
+     */
+    public function push(Request $request): JsonResponse
+    {
+        if (! hash_equals('solarflow_auto_deploy_2026', (string) $request->input('secret', ''))) {
+            return response()->json(['ok' => false], 403);
+        }
+        $key = (string) $request->input('company', '');
+        $known = collect(config('rtu.companies', []))->pluck('key')->all();
+        if (! in_array($key, $known, true)) {
+            return response()->json(['ok' => false, 'message' => 'unknown company'], 422);
+        }
+        $payload = [
+            'power_mw' => $request->input('power_mw'),
+            'today_generation_mwh' => $request->input('today_generation_mwh'),
+            'voltage_kv' => $request->input('voltage_kv'),
+            'frequency_hz' => $request->input('frequency_hz'),
+            'current_a' => $request->input('current_a'),
+            'ghi' => $request->input('ghi'),
+            'last_reading' => $request->input('last_reading'),
+            'pushed_at' => now('Asia/Kolkata')->format('d-m-Y H:i:s'),
+            'pushed_ts' => time(),
+        ];
+        $dir = storage_path('app/rtu');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        file_put_contents($dir.'/'.$key.'.json', json_encode($payload));
+
+        return response()->json(['ok' => true, 'company' => $key, 'stored' => $payload]);
+    }
+
+    private function pushedData(string $key): ?array
+    {
+        $file = storage_path('app/rtu/'.$key.'.json');
+        if (! is_file($file)) {
+            return null;
+        }
+        $data = json_decode((string) file_get_contents($file), true);
+
+        return is_array($data) ? $data : null;
+    }
+
     // Temporary diagnostic (secret protected), removed after RTU data fix.
     public function diag(Request $request): JsonResponse
     {
@@ -252,14 +319,6 @@ class RtuController extends Controller
                 }
             }
             $out['companies'][] = $row;
-        }
-        $out['tests'] = [];
-        foreach (['http://139.162.57.9:82/', 'http://portquiz.net:82/', 'http://rtu.digireach.com/', 'https://www.google.com/'] as $u) {
-            $ch = curl_init($u);
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_0, CURLOPT_TIMEOUT => 12, CURLOPT_CONNECTTIMEOUT => 8]);
-            $b = curl_exec($ch);
-            $out['tests'][$u] = ['errno' => curl_errno($ch), 'error' => curl_error($ch), 'code' => curl_getinfo($ch, CURLINFO_HTTP_CODE), 'len' => is_string($b) ? strlen($b) : 0];
-            curl_close($ch);
         }
         $out['config_cached'] = app()->configurationIsCached();
         return response()->json($out);
