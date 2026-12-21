@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 import urllib.request
 import uuid
@@ -130,11 +131,26 @@ def main():
     if not username or not password:
         print("RTU secrets set nahi hain")
         return 1
-    payload = fetch_live(username, password)
-    result = push_to_app(payload)
-    print("pushed:", json.dumps(payload))
-    print("app response ok:", result.get("ok"))
-    return 0 if result.get("ok") else 1
+    # Ek run ke andar loop: har 5 second portal se data laakar app me
+    # push. GitHub schedule har 5 minute run shuru karta hai, loop
+    # 280 second chalta hai taaki agla run overlap na kare.
+    loop_seconds = int(os.environ.get("RTU_LOOP_SECONDS", "280"))
+    interval = int(os.environ.get("RTU_INTERVAL_SECONDS", "5"))
+    deadline = time.time() + loop_seconds
+    pushes = 0
+    while True:
+        try:
+            payload = fetch_live(username, password)
+            result = push_to_app(payload)
+            pushes += 1
+            print("pushed:", json.dumps(payload), "ok:", result.get("ok"), flush=True)
+        except Exception as e:
+            print("relay error:", e, flush=True)
+        if time.time() + interval >= deadline:
+            break
+        time.sleep(interval)
+    print("total pushes:", pushes)
+    return 0 if pushes else 1
 
 
 if __name__ == "__main__":
