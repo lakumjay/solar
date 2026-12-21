@@ -1,0 +1,24 @@
+name: RTU Live Relay
+
+# Live hosting outbound port 82 band hai, isliye RTU portal ka live data
+# yahan se har 5 minute Solar app me push hota hai.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: RTU live data push
+        env:
+          RTU_KASHTBHANJAN_USERNAME: ${{ secrets.RTU_KASHTBHANJAN_USERNAME }}
+          RTU_KASHTBHANJAN_PASSWORD: ${{ secrets.RTU_KASHTBHANJAN_PASSWORD }}
+          RTU_PUSH_SECRET: ${{ secrets.RTU_PUSH_SECRET }}
+        run: python3 scripts/rtu_relay.py
