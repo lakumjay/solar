@@ -14,6 +14,7 @@ const AttendanceReportsPage = lazy(() => import('./pages/AttendanceReportsPage')
 const CompaniesPage = lazy(() => import('./pages/CompaniesPage'));
 const DailyEntryPage = lazy(() => import('./pages/DailyEntryPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const RtuPage = lazy(() => import('./pages/RtuPage'));
 const ExcelImportPage = lazy(() => import('./pages/ExcelImportPage'));
 const EmployeesPage = lazy(() => import('./pages/EmployeesPage'));
 const ExpensesPage = lazy(() => import('./pages/ExpensesPage'));
@@ -261,6 +262,7 @@ function AppContent() {
                     {page === 'entry' && <DailyEntryPage company={activeCompany} companies={companies} companyId={companyId} setCompanyId={setCompanyId} user={user} canEdit={can('edit_readings')}/>}
                     {page === 'reports' && <ReportsPage companyId={companyId} companies={companies}/>}
                     {page === 'isolarcloud' && <ISolarCloudPage company={activeCompany} companies={companies} user={user}/>}
+                    {page === 'rtu' && <RtuPage/>}
                     {page === 'companies' && <CompaniesPage companies={companies} refresh={() => loadCompanies(user)}/>}
                     {page === 'import' && <ExcelImportPage/>}
                     {page === 'users' && <UsersPage companies={companies} currentUser={user}/>}
