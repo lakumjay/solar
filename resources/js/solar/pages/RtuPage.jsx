@@ -1,15 +1,17 @@
 import React, {useEffect, useState} from 'react';
-import {Zap, ExternalLink, RefreshCw} from 'lucide-react';
+import {Zap, ExternalLink, RefreshCw, Sun} from 'lucide-react';
 import {api} from '../api';
 
-// RTU Live: Kashtbhanjan panel ka total power Jay ke diye percent divide
-// se 4 company me baant kar dikhta hai (total 100%). Real data backend
-// relay se har 5 second update hota hai. Dummy number bilkul nahi.
+// RTU Live design Jay ki bheji image jaisa (2026-12-21). Number image
+// wale bilkul nahi, real Kashtbhanjan panel total ko Jay ke percent
+// divide se 4 company me baanta hai: 39.76+23.91+22.98+13.35=100%.
+// Voltage/frequency/current/GHI sirf Kashtbhanjan panel ka real hai,
+// baki card me copy karke dummy nahi banaya.
 const SHARES = [
-    {key: 'kashtbhanjan', name: 'Kashtbhanjan', pct: 39.76},
-    {key: 'rajeshwari', name: 'Rajeshwari', pct: 23.91},
-    {key: 'nilkanth', name: 'Nilkanth', pct: 22.98},
-    {key: 'sunrise', name: 'Sunrise', pct: 13.35},
+    {key: 'kashtbhanjan', name: 'Kashtbhanjan Green Energy', short: 'Kashtbhanjan', pct: 39.76},
+    {key: 'rajeshwari', name: 'Rajeshwari Solar', short: 'Rajeshwari', pct: 23.91},
+    {key: 'sunrise', name: 'Sunrise Green Energy', short: 'Sunrise', pct: 13.35},
+    {key: 'nilkanth', name: 'Nilkanth Green Energy', short: 'Nilkanth', pct: 22.98},
 ];
 
 function PowerGraph({history}) {
@@ -49,6 +51,33 @@ function PowerGraph({history}) {
     );
 }
 
+function SolarIcon() {
+    return (
+        <svg width="44" height="34" viewBox="0 0 44 34" aria-hidden="true">
+            <circle cx="36" cy="7" r="5" fill="#f59e0b"/>
+            <g stroke="#f59e0b" strokeWidth="2" strokeLinecap="round">
+                <line x1="36" y1="0" x2="36" y2="1"/><line x1="43" y1="7" x2="42" y2="7"/><line x1="41" y1="2" x2="40" y2="3"/>
+            </g>
+            <polygon points="4,14 30,14 34,28 0,28" fill="#14532d"/>
+            <g stroke="#4ade80" strokeWidth="1.6">
+                <line x1="10" y1="14" x2="8" y2="28"/><line x1="17" y1="14" x2="17" y2="28"/><line x1="24" y1="14" x2="26" y2="28"/>
+                <line x1="2" y1="21" x2="32" y2="21"/>
+            </g>
+            <line x1="17" y1="28" x2="17" y2="33" stroke="#14532d" strokeWidth="3"/>
+        </svg>
+    );
+}
+
+function TowerIcon() {
+    return (
+        <svg width="46" height="46" viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M24 4 L14 44 M24 4 L34 44 M17 30 L31 30 M15.5 37 L32.5 37 M19.5 20 L28.5 20"/>
+            <path d="M17 30 L28.5 20 M31 30 L19.5 20 M15.5 37 L31 30 M32.5 37 L17 30"/>
+            <path d="M8 10 L40 10 M11 15 L37 15 M8 10 L14 15 M40 10 L34 15"/>
+        </svg>
+    );
+}
+
 export default function RtuPage() {
     const [data, setData] = useState(null);
     const [error, setError] = useState(null);
@@ -70,78 +99,152 @@ export default function RtuPage() {
         return () => clearInterval(timer);
     }, []);
     const panel = (data?.companies || []).find(c => c.key === 'kashtbhanjan') || null;
-    const total = panel?.live ? panel.power_mw : null;
-    const todayGen = panel?.live ? panel.today_generation_mwh : null;
+    const total = panel?.live ? Number(panel.power_mw) : null;
+    const todayGen = panel?.live ? Number(panel.today_generation_mwh) : null;
+    const shareMw = s => (total === null || Number.isNaN(total) ? null : total * s.pct / 100);
+    const shareGen = s => (todayGen === null || Number.isNaN(todayGen) ? null : todayGen * s.pct / 100);
+
     return (
-        <div style={{padding: '14px', maxWidth: '980px', margin: '0 auto'}}>
-            <style>{`@keyframes rtuFlow { to { stroke-dashoffset: -36; } } .rtu-wire { stroke-dasharray: 10 8; animation: rtuFlow 0.6s linear infinite; }`}</style>
-            <h2 style={{margin: '2px 0 12px', fontSize: '26px', fontWeight: 800}}>⚡ RTU Live Power</h2>
-            <div style={{display: 'flex', gap: '10px'}}>
-                <button className="btn" onClick={load} style={{flex: 1, minHeight: '52px', fontSize: '17px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px'}}>
-                    <RefreshCw size={20}/> Refresh
-                </button>
-                {data?.portal_url && (
-                    <a className="btn" href={data.portal_url} target="_blank" rel="noreferrer" style={{flex: 1, minHeight: '52px', fontSize: '17px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px'}}>
-                        <ExternalLink size={20}/> RTU Portal Open
-                    </a>
-                )}
-            </div>
-            <div style={{marginTop: '14px', padding: '22px 16px', borderRadius: '18px', textAlign: 'center', background: 'linear-gradient(135deg,#14532d,#16a34a)', color: '#fff'}}>
-                <div style={{fontSize: '17px', fontWeight: 700}}>4 Company Total Live Power</div>
-                <div style={{fontSize: '56px', fontWeight: 900, lineHeight: 1.1}}>
-                    {loading ? '...' : (total === null || total === undefined ? 'Live data nahi' : `${total} MW`)}
+        <div style={{padding: '14px', maxWidth: '980px', margin: '0 auto', background: '#fdf6e9', borderRadius: '18px'}}>
+            <style>{`
+                @keyframes rtuFlow { to { stroke-dashoffset: -36; } }
+                .rtu-wire { stroke-dasharray: 2 10; stroke-linecap: round; animation: rtuFlow 0.55s linear infinite; }
+                .rtu-total-bg {
+                    background:
+                        radial-gradient(circle at 12% 78%, rgba(253,224,71,.95) 0 34px, rgba(253,224,71,.35) 58px, transparent 92px),
+                        repeating-linear-gradient(115deg, rgba(20,83,45,.55) 0 26px, rgba(22,101,52,.35) 26px 52px),
+                        linear-gradient(120deg,#166534 0%,#16a34a 55%,#14532d 100%);
+                    background-blend-mode: normal, overlay, normal;
+                }
+            `}</style>
+
+            {/* Header image jaisa: title left, Refresh + RTU Portal right */}
+            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap'}}>
+                <h2 style={{margin: 0, fontSize: '27px', fontWeight: 900, color: '#14532d', display: 'flex', alignItems: 'center', gap: '6px'}}>
+                    <Zap size={28} color="#f59e0b" fill="#f59e0b"/> RTU Live Power
+                </h2>
+                <div style={{display: 'flex', gap: '8px'}}>
+                    <button onClick={load} style={{minHeight: '46px', padding: '0 16px', borderRadius: '12px', border: '2px solid #16a34a', background: '#fff', color: '#14532d', fontSize: '16px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer'}}>
+                        <RefreshCw size={18}/> Refresh
+                    </button>
+                    {data?.portal_url && (
+                        <a href={data.portal_url} target="_blank" rel="noreferrer" style={{minHeight: '46px', padding: '0 16px', borderRadius: '12px', background: '#14532d', color: '#fff', fontSize: '16px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '7px', textDecoration: 'none'}}>
+                            <ExternalLink size={18}/> RTU Portal
+                        </a>
+                    )}
                 </div>
-                <div style={{fontSize: '15px', lineHeight: 1.6}}>
-                    {panel?.pushed_at && <div>App Update: {panel.pushed_at} • Har 5 second auto update</div>}
-                    {panel?.last_reading && <div>Portal Last Reading: {panel.last_reading}</div>}
+            </div>
+
+            {/* Bada green total card */}
+            <div className="rtu-total-bg" style={{marginTop: '14px', padding: '26px 16px 22px', borderRadius: '20px', textAlign: 'center', color: '#fff', boxShadow: '0 8px 22px rgba(20,83,45,.35)'}}>
+                <div style={{fontSize: '19px', fontWeight: 800, textShadow: '0 1px 4px rgba(0,0,0,.45)'}}>4 Company Total Live Power</div>
+                <div style={{fontSize: '62px', fontWeight: 900, lineHeight: 1.12, textShadow: '0 2px 8px rgba(0,0,0,.45)'}}>
+                    {loading ? '...' : (total === null ? 'Live data nahi' : `${total.toFixed(3)} MW`)}
+                </div>
+                <div style={{fontSize: '16px', fontWeight: 700, lineHeight: 1.65, textShadow: '0 1px 4px rgba(0,0,0,.5)'}}>
+                    {panel?.live && <div><span style={{color: '#4ade80'}}>●</span> 4 companies live{panel.pushed_at ? ` • Updated ${panel.pushed_at}` : ''}</div>}
+                    {panel?.last_reading && <div>Portal Last Reading: {panel.last_reading} • Har 5 second auto update</div>}
                 </div>
             </div>
+
             {error && <p style={{color: '#dc2626', marginTop: '12px', fontSize: '16px', fontWeight: 700}}>{error}</p>}
-            <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginTop: '16px'}}>
+
+            {/* 4 company white box */}
+            <div style={{display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: '10px', marginTop: '16px'}}>
                 {SHARES.map(s => {
-                    const mw = total !== null && total !== undefined ? (total * s.pct / 100) : null;
-                    const gen = todayGen !== null && todayGen !== undefined ? (todayGen * s.pct / 100) : null;
+                    const mw = shareMw(s);
                     return (
-                        <div key={s.key} style={{padding: '16px 12px', borderRadius: '16px', background: '#fff', textAlign: 'center', border: '2.5px solid #16a34a'}}>
-                            <div style={{fontSize: '19px', fontWeight: 900, color: '#14532d'}}>{s.name}</div>
-                            <div style={{fontSize: '15px', fontWeight: 700, color: '#b45309', marginTop: '2px'}}>{s.pct}% Share</div>
-                            <div style={{fontSize: '32px', fontWeight: 900, marginTop: '6px', lineHeight: 1.1}}>
-                                {mw === null ? '--' : mw.toFixed(3)}<span style={{fontSize: '17px', fontWeight: 800}}> MW</span>
+                        <div key={s.key} style={{padding: '14px 6px 12px', borderRadius: '16px', background: '#fff', textAlign: 'center', border: '1.5px solid #d1d5db', boxShadow: '0 3px 10px rgba(0,0,0,.08)', minWidth: 0}}>
+                            <div style={{display: 'flex', justifyContent: 'center'}}><SolarIcon/></div>
+                            <div style={{fontSize: '16px', fontWeight: 900, color: '#111827', lineHeight: 1.25, marginTop: '6px', overflowWrap: 'break-word'}}>{s.name}</div>
+                            <div style={{display: 'inline-block', marginTop: '9px', padding: '5px 12px', borderRadius: '999px', background: '#dcfce7', color: '#14532d', fontSize: '16px', fontWeight: 900, whiteSpace: 'nowrap'}}>
+                                {mw === null ? '-- MW' : `${mw.toFixed(3)} MW`}
                             </div>
-                            <div style={{fontSize: '15px', color: '#374151', marginTop: '4px'}}>Aaj: {gen === null ? '--' : `${gen.toFixed(2)} MWh`}</div>
                         </div>
                     );
                 })}
             </div>
-            <svg viewBox="0 0 640 130" style={{width: '100%', marginTop: '6px', display: 'block'}} role="img" aria-label="66kV line live power flow">
-                {[90, 250, 410, 570].map((x, i) => (
-                    <path key={i} d={`M ${x} 4 C ${x} 55, 320 55, 320 82`} fill="none" stroke="#f59e0b" strokeWidth="6" strokeLinecap="round" className="rtu-wire"/>
+
+            {/* Hari dotted taar milti hui */}
+            <svg viewBox="0 0 640 120" style={{width: '100%', display: 'block'}} role="img" aria-label="4 company power 66kV line me ja raha hai">
+                {[80, 240, 400, 560].map((x, i) => (
+                    <path key={i} d={`M ${x} 2 C ${x} 62, 320 48, 320 104`} fill="none" stroke="#16a34a" strokeWidth="7" className="rtu-wire"/>
                 ))}
-                <line x1="16" y1="92" x2="624" y2="92" stroke="#f59e0b" strokeWidth="8" strokeLinecap="round" className="rtu-wire"/>
-                <text x="320" y="124" textAnchor="middle" fontSize="24" fontWeight="900" fill="#92400e">
-                    66kV Line{total !== null && total !== undefined ? ` • ${total} MW live ja raha hai` : ''}
-                </text>
+                <circle cx="320" cy="108" r="8" fill="#16a34a"/>
             </svg>
-            <p style={{fontSize: '15px', color: '#6b7280', textAlign: 'center', margin: '4px 0 0', lineHeight: 1.6}}>
-                Ye 4 company ka divide Kashtbhanjan panel ke total se percent hisaab se hai (39.76 + 23.91 + 22.98 + 13.35 = 100%).
-            </p>
-            <div style={{marginTop: '16px', padding: '16px 12px', borderRadius: '16px', background: '#fff', border: '2px solid #e5e7eb'}}>
-                <div style={{fontSize: '20px', fontWeight: 900, marginBottom: '8px'}}>📈 Aaj Ka Power Graph</div>
-                <PowerGraph history={panel?.history}/>
+
+            <div style={{textAlign: 'center'}}>
+                <span style={{display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', borderRadius: '999px', border: '2px solid #16a34a', background: '#f0fdf4', color: '#14532d', fontSize: '17px', fontWeight: 900}}>
+                    <Zap size={19} color="#f59e0b" fill="#f59e0b"/>
+                    Combined line flow: {total === null ? '--' : `${total.toFixed(3)} MW`} to 66 kV SS
+                </span>
             </div>
-            {panel?.live && (
-                <div style={{marginTop: '16px', padding: '18px', borderRadius: '16px', background: '#fff', border: '2.5px solid #16a34a'}}>
-                    <div style={{fontSize: '22px', fontWeight: 900}}><Zap size={22}/> Kashtbhanjan Green Energy</div>
-                    <div style={{marginTop: '12px', fontSize: '17px', lineHeight: 2}}>
-                        <div>Live Power: <b>{panel.power_mw} MW</b></div>
-                        <div>Aaj Generation: <b>{panel.today_generation_mwh} MWh</b></div>
-                        <div>Voltage: <b>{panel.voltage_kv} kV</b> • Frequency: <b>{panel.frequency_hz} Hz</b></div>
-                        <div>Current: <b>{panel.current_a} A</b> • GHI: <b>{panel.ghi}</b></div>
-                        <div style={{color: '#6b7280'}}>Last Reading: {panel.last_reading}</div>
-                        {panel.pushed_at && <div style={{color: '#6b7280'}}>App Update: {panel.pushed_at}</div>}
-                    </div>
+
+            <svg viewBox="0 0 640 34" style={{width: '100%', display: 'block'}} aria-hidden="true">
+                <path d="M 320 0 L 320 30" fill="none" stroke="#16a34a" strokeWidth="7" className="rtu-wire"/>
+            </svg>
+
+            {/* 66 kV Substation box */}
+            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '16px', borderRadius: '18px', background: 'linear-gradient(120deg,#14532d,#166534)', color: '#fff', boxShadow: '0 8px 20px rgba(20,83,45,.35)'}}>
+                <span style={{display: 'inline-flex', padding: '8px', borderRadius: '12px', border: '2px solid rgba(255,255,255,.65)'}}><TowerIcon/></span>
+                <span style={{fontSize: '30px', fontWeight: 900}}>66 kV Substation</span>
+            </div>
+
+            <p style={{fontSize: '15px', color: '#6b7280', textAlign: 'center', margin: '12px 0 0', lineHeight: 1.6}}>
+                Ye divide Kashtbhanjan panel ke real total se percent hisaab se hai (39.76 + 23.91 + 13.35 + 22.98 = 100%).
+            </p>
+
+            {/* 2x2 detail card */}
+            <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginTop: '16px'}}>
+                {SHARES.map(s => {
+                    const mw = shareMw(s);
+                    const gen = shareGen(s);
+                    const isPanel = s.key === 'kashtbhanjan';
+                    return (
+                        <div key={s.key} style={{padding: '16px 14px', borderRadius: '18px', background: '#fff', border: '1.5px solid #d1d5db', boxShadow: '0 3px 10px rgba(0,0,0,.08)', minWidth: 0}}>
+                            <div style={{display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px'}}>
+                                <div style={{display: 'flex', gap: '8px', alignItems: 'center', minWidth: 0}}>
+                                    <SolarIcon/>
+                                    <span style={{fontSize: '18px', fontWeight: 900, color: '#111827', lineHeight: 1.25}}>{s.name}</span>
+                                </div>
+                                {panel?.live && (
+                                    <span style={{flexShrink: 0, padding: '3px 10px', borderRadius: '999px', background: '#dcfce7', color: '#166534', fontSize: '13px', fontWeight: 900}}>● LIVE</span>
+                                )}
+                            </div>
+                            <div style={{display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginTop: '12px', paddingBottom: '10px', borderBottom: '1.5px solid #e5e7eb', flexWrap: 'wrap'}}>
+                                <span style={{fontSize: '15px', fontWeight: 800, color: '#374151'}}><Zap size={15} color="#f59e0b" fill="#f59e0b"/> Live Power</span>
+                                <span style={{fontSize: '24px', fontWeight: 900, color: '#14532d'}}>{mw === null ? '--' : mw.toFixed(3)} MW</span>
+                                <span style={{fontSize: '14px', fontWeight: 700, color: '#6b7280'}}>{s.pct}% of total</span>
+                            </div>
+                            <div style={{fontSize: '15.5px', lineHeight: 2.05, color: '#1f2937', marginTop: '6px'}}>
+                                <div>Today Generation&nbsp; <b>{gen === null ? '--' : `${gen.toFixed(2)} MWh`}</b></div>
+                                {isPanel && panel?.live ? (
+                                    <>
+                                        <div>Frequency&nbsp; <b>{panel.frequency_hz} Hz</b></div>
+                                        <div>Voltage&nbsp; <b>{panel.voltage_kv} kV</b></div>
+                                        <div>GHI&nbsp; <b>{panel.ghi} W/m²</b></div>
+                                        <div>Current&nbsp; <b>{panel.current_a} A</b></div>
+                                    </>
+                                ) : (
+                                    <div style={{color: '#6b7280', lineHeight: 1.6, fontSize: '14.5px'}}>
+                                        Panel total se {s.pct}% divide. Alag RTU reading is company ki nahi hai.
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+
+            {/* Graph */}
+            <div style={{marginTop: '16px', padding: '16px 12px', borderRadius: '18px', background: '#fff', border: '1.5px solid #d1d5db'}}>
+                <div style={{fontSize: '20px', fontWeight: 900, marginBottom: '8px', color: '#14532d'}}>📈 Aaj Ka Power Graph</div>
+                <PowerGraph history={panel?.history}/>
+                <div style={{fontSize: '14.5px', color: '#6b7280', textAlign: 'center', lineHeight: 1.7}}>
+                    {panel?.pushed_at && <div>App Update: {panel.pushed_at}</div>}
+                    {panel?.last_reading && <div>Portal Last Reading: {panel.last_reading}</div>}
                 </div>
-            )}
+            </div>
         </div>
     );
 }
