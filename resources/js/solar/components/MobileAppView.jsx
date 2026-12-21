@@ -2746,6 +2746,29 @@ export default function MobileAppView({
                         </div>
 
                         <div className="drawer-menu-grid">
+                            {/* RTU Live - Admin/Owner Only */}
+                            {(isSuperAdmin || user.role === 'company_admin') && (
+                                <button
+                                    type="button"
+                                    data-page="rtu"
+                                    className="dmenu-card"
+                                    onClick={() => { setPage('rtu'); setMoreMenuOpen(false); }}
+                                >
+                                    <div className="dmenu-card-top">
+                                        <div className="dmenu-bubble" style={{background: '#fef3c7', color: '#d97706'}}>
+                                            <Zap size={19}/>
+                                        </div>
+                                        <ChevronRight size={14} className="dmenu-chevron"/>
+                                    </div>
+                                    <div className="dmenu-card-title">
+                                        ⚡ RTU Live
+                                    </div>
+                                    <div className="dmenu-card-sub">
+                                        {currentLang === 'en' ? '4 Company • 66kV Live Power' : '4 કંપની • 66kV લાઇવ પાવર'}
+                                    </div>
+                                </button>
+                            )}
+
                             {/* 0. Manage Auto AI Alert Calls (ON / OFF) - Admin/Owner Only */}
                             {(isSuperAdmin || user.role === 'company_admin') && (
                                 <button
