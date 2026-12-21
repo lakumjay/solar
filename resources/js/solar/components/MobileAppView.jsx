@@ -2369,6 +2369,22 @@ export default function MobileAppView({
                         <span>{t('liveSolar')}</span>
                     </button>
 
+                    {(isSuperAdmin || user.role === 'company_admin') && (
+                        <button
+                            type="button"
+                            data-page="rtu"
+                            className={`bnav-item ${page === 'rtu' ? 'active' : ''}`}
+                            style={{padding: '5px 6px'}}
+                            onClick={() => {
+                                playNavClickSound();
+                                setPage('rtu');
+                            }}
+                        >
+                            <Zap size={19} style={{color: page === 'rtu' ? '#16a34a' : '#d97706'}}/>
+                            <span>RTU</span>
+                        </button>
+                    )}
+
                     {can('enter_readings') && (
                         <button
                             type="button"
