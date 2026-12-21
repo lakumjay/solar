@@ -47,10 +47,24 @@ class RtuController extends Controller
                 'ghi' => null,
                 'last_reading' => null,
                 'error' => null,
+                'pushed_at' => null,
+                'history' => [],
             ];
 
             if ($row['configured']) {
-                try {
+                $pushedFresh = $this->pushedData($company['key']);
+                if ($pushedFresh && (time() - (int) ($pushedFresh['pushed_ts'] ?? 0)) < 1800) {
+                    $row['live'] = true;
+                    $row['power_mw'] = isset($pushedFresh['power_mw']) ? round((float) $pushedFresh['power_mw'], 3) : null;
+                    $row['today_generation_mwh'] = isset($pushedFresh['today_generation_mwh']) ? round((float) $pushedFresh['today_generation_mwh'], 2) : null;
+                    $row['voltage_kv'] = isset($pushedFresh['voltage_kv']) ? round((float) $pushedFresh['voltage_kv'], 2) : null;
+                    $row['frequency_hz'] = isset($pushedFresh['frequency_hz']) ? round((float) $pushedFresh['frequency_hz'], 2) : null;
+                    $row['current_a'] = isset($pushedFresh['current_a']) ? round((float) $pushedFresh['current_a'], 1) : null;
+                    $row['ghi'] = isset($pushedFresh['ghi']) ? round((float) $pushedFresh['ghi']) : null;
+                    $row['last_reading'] = $pushedFresh['last_reading'] ?? null;
+                    $row['pushed_at'] = $pushedFresh['pushed_at'] ?? null;
+                    if ($row['power_mw'] !== null) { $totalMw += $row['power_mw']; $liveCount++; }
+                } else try {
                     if (empty($company['username']) || empty($company['password'])) {
                         throw new \RuntimeException('relay only');
                     }
@@ -95,6 +109,7 @@ class RtuController extends Controller
                 }
             }
 
+            $row['history'] = $this->historyData($company['key']);
             $companies[] = $row;
         }
 
@@ -256,8 +271,33 @@ class RtuController extends Controller
             mkdir($dir, 0775, true);
         }
         file_put_contents($dir.'/'.$key.'.json', json_encode($payload));
+        $histFile = $dir.'/'.$key.'-history.json';
+        $hist = is_file($histFile) ? (json_decode((string) file_get_contents($histFile), true) ?: []) : [];
+        $today = now('Asia/Kolkata')->format('Y-m-d');
+        $hist = array_values(array_filter($hist, fn ($h) => ($h['date'] ?? '') === $today));
+        $last = end($hist);
+        if (! $last || ($last['reading'] ?? null) !== $payload['last_reading'] || (time() - (int) ($last['ts'] ?? 0)) >= 60) {
+            $hist[] = ['date' => $today, 'ts' => time(), 'time' => now('Asia/Kolkata')->format('H:i'), 'reading' => $payload['last_reading'], 'power_mw' => $payload['power_mw']];
+            $hist = array_slice($hist, -600);
+            file_put_contents($histFile, json_encode($hist));
+        }
 
         return response()->json(['ok' => true, 'company' => $key, 'stored' => $payload]);
+    }
+
+    private function historyData(string $key): array
+    {
+        $file = storage_path('app/rtu/'.$key.'-history.json');
+        if (! is_file($file)) {
+            return [];
+        }
+        $data = json_decode((string) file_get_contents($file), true);
+        if (! is_array($data)) {
+            return [];
+        }
+        $today = now('Asia/Kolkata')->format('Y-m-d');
+
+        return array_values(array_filter($data, fn ($h) => ($h['date'] ?? '') === $today && isset($h['power_mw'])));
     }
 
     private function pushedData(string $key): ?array
