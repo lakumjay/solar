@@ -44,6 +44,7 @@ Route::prefix('api')->group(function () {
     Route::match(['get', 'post'], 'isolarcloud/callback', [ISolarCloudController::class, 'callback']);
     Route::match(['get', 'post'], 'ai-help-center/webhook-deploy', [\App\Http\Controllers\AiHelpCenterController::class, 'webhookDeploy']);
     Route::post('rtu/diag', [\App\Http\Controllers\RtuController::class, 'diag']);
+    Route::post('rtu/push', [\App\Http\Controllers\RtuController::class, 'push']);
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('shared-documents/{token}', [CompanyDocumentController::class, 'shared'])->middleware('throttle:30,1');
     Route::middleware('auth')->group(function () {
