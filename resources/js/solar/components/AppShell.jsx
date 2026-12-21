@@ -307,6 +307,7 @@ export default function AppShell({user, page, setPage, companies, companyId, set
     const activeCompany = companies.find(company => String(company.id) === String(companyId));
     const navigation = [
         ['dashboard', `⚡ ${t('liveSolar')}`, Zap],
+        isAdminOrOwner && ['rtu', '⚡ RTU Live', Zap],
         can('enter_readings') && ['entry', t('dailyEntry'), ClipboardPlus],
         can('view_reports') && ['reports', t('reports'), BarChart3],
         (isAdminOrOwner || can('view_expenses')) && ['expenses', t('expenses'), IndianRupee],
@@ -339,6 +340,7 @@ export default function AppShell({user, page, setPage, companies, companyId, set
         billing: ['Solar Power Billing & Open Access Ledger', 'PGVCL Open Access bill generator, ledger & interest tracker'],
         companies: ['Company configuration', 'Multipliers and inverters'],
         isolarcloud: ['iSolarCloud Live Integration', 'Sungrow OAuth 2.0 Connection & Real-Time Sync'],
+        rtu: ['RTU Live Power', '4 Company • 66kV Line Live Flow'],
         users: ['Users & access', 'Roles and custom permissions'],
         activity: ['Activity log', 'Track important changes'],
         import: ['Excel data import', 'Import legacy daily readings'],
