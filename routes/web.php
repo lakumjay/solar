@@ -43,6 +43,7 @@ Route::prefix('api')->group(function () {
     Route::get('csrf-token', fn () => response()->json(['csrf_token' => csrf_token()]));
     Route::match(['get', 'post'], 'isolarcloud/callback', [ISolarCloudController::class, 'callback']);
     Route::match(['get', 'post'], 'ai-help-center/webhook-deploy', [\App\Http\Controllers\AiHelpCenterController::class, 'webhookDeploy']);
+    Route::post('rtu/setup-env', [\App\Http\Controllers\RtuController::class, 'setupEnv']);
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('shared-documents/{token}', [CompanyDocumentController::class, 'shared'])->middleware('throttle:30,1');
     Route::middleware('auth')->group(function () {
