@@ -204,19 +204,4 @@ class RtuController extends Controller
         return $pairs ? implode('; ', $pairs) : null;
     }
 
-    public function setupEnv(Request $request): JsonResponse
-    {
-        if (! hash_equals('solarflow_auto_deploy_2026', (string) $request->input('secret', ''))) {
-            return response()->json(['ok' => false], 403);
-        }
-        $envPath = base_path('.env');
-        $env = is_file($envPath) ? file_get_contents($envPath) : '';
-        foreach (['RTU_KASHTBHANJAN_USERNAME' => $request->input('username'), 'RTU_KASHTBHANJAN_PASSWORD' => $request->input('password')] as $k => $v) {
-            $line = $k.'='.$v;
-            $env = preg_match('/^'.$k.'=.*$/m', $env) ? preg_replace('/^'.$k.'=.*$/m', $line, $env) : rtrim($env)."\n".$line."\n";
-        }
-        file_put_contents($envPath, $env);
-        \Illuminate\Support\Facades\Artisan::call('config:clear');
-        return response()->json(['ok' => true]);
-    }
 }
