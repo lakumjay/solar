@@ -38,6 +38,21 @@ function fmt12(value) {
     return str;
 }
 
+// Jay order 2026-12-21: MW ho to MW, kW ho to kW.
+// 1 MW se kam power kW me (0.246 MW = 246 kW), 1 MW ya zyada MW me.
+function fmtPower(mw) {
+    if (mw === null || mw === undefined || Number.isNaN(Number(mw))) return '--';
+    const v = Number(mw);
+    if (Math.abs(v) < 1) return `${Math.round(v * 1000)} kW`;
+    return `${v.toFixed(3)} MW`;
+}
+function fmtEnergy(mwh) {
+    if (mwh === null || mwh === undefined || Number.isNaN(Number(mwh))) return '--';
+    const v = Number(mwh);
+    if (Math.abs(v) < 1) return `${Math.round(v * 1000)} kWh`;
+    return `${v.toFixed(2)} MWh`;
+}
+
 function PowerGraph({history}) {
     const pts = (history || []).filter(h => h.power_mw !== null && h.power_mw !== undefined);
     if (pts.length < 1) {
@@ -55,13 +70,15 @@ function PowerGraph({history}) {
     const line = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(Number(p.power_mw)).toFixed(1)}`).join(' ');
     const area = `${line} L ${x(pts.length - 1).toFixed(1)} ${H - B} L ${L} ${H - B} Z`;
     const ticks = [0, maxV / 2, maxV];
+    const inKw = maxV < 1;
+    const tickLabel = t => inKw ? `${Math.round(t * 1000)}` : t.toFixed(2);
     const timeIdx = [0, Math.floor((pts.length - 1) / 2), pts.length - 1];
     return (
-        <svg viewBox={`0 0 ${W} ${H}`} style={{width: '100%', display: 'block'}} role="img" aria-label="Aaj ka power graph MW">
+        <svg viewBox={`0 0 ${W} ${H}`} style={{width: '100%', display: 'block'}} role="img" aria-label="Aaj ka power graph">
             {ticks.map((t, i) => (
                 <g key={i}>
                     <line x1={L} y1={y(t)} x2={W - R} y2={y(t)} stroke="#e5e7eb" strokeWidth="1.5"/>
-                    <text x={L - 8} y={y(t) + 6} textAnchor="end" fontSize="13" fontWeight="700" fill="#374151">{t.toFixed(2)}</text>
+                    <text x={L - 8} y={y(t) + 6} textAnchor="end" fontSize="13" fontWeight="700" fill="#374151">{tickLabel(t)}</text>
                 </g>
             ))}
             <path d={area} fill="#16a34a" opacity="0.14"/>
@@ -70,7 +87,7 @@ function PowerGraph({history}) {
             {timeIdx.map(i => (
                 <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="13" fontWeight="700" fill="#374151">{fmt12(pts[i].time)}</text>
             ))}
-            <text x={L} y={14} fontSize="15" fontWeight="700" fill="#6b7280">MW</text>
+            <text x={L} y={14} fontSize="15" fontWeight="700" fill="#6b7280">{inKw ? 'kW' : 'MW'}</text>
         </svg>
     );
 }
@@ -146,11 +163,11 @@ export default function RtuPage() {
                 }
                 .rtu-total-bg {
                     background:
-                        radial-gradient(circle at 12% 78%, rgba(253,224,71,.95) 0 34px, rgba(253,224,71,.35) 58px, transparent 92px),
-                        repeating-linear-gradient(115deg, rgba(20,83,45,.55) 0 26px, rgba(22,101,52,.35) 26px 52px),
-                        linear-gradient(120deg,#166534 0%,#16a34a 55%,#14532d 100%);
-                    background-blend-mode: normal, overlay, normal;
+                        linear-gradient(180deg, rgba(6,40,24,.58) 0%, rgba(6,40,24,.42) 45%, rgba(6,40,24,.68) 100%),
+                        url('/images/rtu-solar-bg.jpg') center 62% / cover no-repeat;
                 }
+                .rtu-card{transition:transform .2s ease, box-shadow .2s ease}
+                .rtu-card:active{transform:scale(.985)}
             `}</style>
 
             {/* Header: title left, Refresh right. Portal button Jay order se removed 2026-12-21 */}
@@ -166,10 +183,10 @@ export default function RtuPage() {
             </div>
 
             {/* Bada green total card */}
-            <div className="rtu-total-bg" style={{marginTop: '14px', padding: '26px 16px 22px', borderRadius: '20px', textAlign: 'center', color: '#fff', boxShadow: '0 8px 22px rgba(20,83,45,.35)'}}>
+            <div className="rtu-total-bg" style={{marginTop: '14px', padding: '26px 16px 22px', borderRadius: '22px', textAlign: 'center', color: '#fff', boxShadow: '0 14px 32px rgba(6,40,24,.4)', overflow: 'hidden'}}>
                 <div style={{fontSize: '19px', fontWeight: 800, textShadow: '0 1px 4px rgba(0,0,0,.45)'}}>4 Company Total Live Power</div>
                 <div className="rtu-total-num" style={{fontWeight: 900, lineHeight: 1.12, textShadow: '0 2px 8px rgba(0,0,0,.45)'}}>
-                    {loading ? '...' : (total === null ? 'Live data nahi' : `${total.toFixed(3)} MW`)}
+                    {loading ? '...' : (total === null ? 'Live data nahi' : fmtPower(total))}
                 </div>
                 <div style={{fontSize: '16px', fontWeight: 700, lineHeight: 1.65, textShadow: '0 1px 4px rgba(0,0,0,.5)'}}>
                     {panel?.live && <div><span style={{color: '#4ade80'}}>●</span> 4 companies live{panel.pushed_at ? ` • Updated ${fmt12(panel.pushed_at)}` : ''}</div>}
@@ -184,11 +201,11 @@ export default function RtuPage() {
                 {SHARES.map(s => {
                     const mw = shareMw(s);
                     return (
-                        <div key={s.key} style={{padding: '16px 10px 14px', borderRadius: '16px', background: '#fff', textAlign: 'center', border: '1.5px solid #d1d5db', boxShadow: '0 3px 10px rgba(0,0,0,.08)', minWidth: 0}}>
+                        <div key={s.key} className="rtu-card" style={{padding: '18px 10px 16px', borderRadius: '16px', background: '#fff', textAlign: 'center', border: '1px solid #e7e5e4', boxShadow: '0 10px 24px rgba(20,83,45,.12)', minWidth: 0}}>
                             <div style={{display: 'flex', justifyContent: 'center'}}><SolarIcon/></div>
                             <div style={{fontSize: '18px', fontWeight: 900, color: '#111827', lineHeight: 1.3, marginTop: '8px', minHeight: '47px'}}>{s.name}</div>
                             <div style={{display: 'inline-block', marginTop: '9px', padding: '7px 14px', borderRadius: '999px', background: '#dcfce7', color: '#14532d', fontSize: '18px', fontWeight: 900, whiteSpace: 'nowrap'}}>
-                                {mw === null ? '-- MW' : `${mw.toFixed(3)} MW`}
+                                {fmtPower(mw)}
                             </div>
                         </div>
                     );
@@ -209,7 +226,7 @@ export default function RtuPage() {
             <div style={{textAlign: 'center'}}>
                 <span style={{display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', maxWidth: '100%', gap: '8px', padding: '12px 16px', lineHeight: 1.4, borderRadius: '999px', border: '2px solid #16a34a', background: '#f0fdf4', color: '#14532d', fontSize: '17px', fontWeight: 900}}>
                     <Zap size={19} color="#f59e0b" fill="#f59e0b"/>
-                    Combined line flow: {total === null ? '--' : `${total.toFixed(3)} MW`} to 66 kV SS
+                    Combined line flow: {total === null ? '--' : fmtPower(total)} to 66 kV SS
                 </span>
             </div>
 
@@ -234,7 +251,7 @@ export default function RtuPage() {
                     const gen = shareGen(s);
                     const isPanel = s.key === 'kashtbhanjan';
                     return (
-                        <div key={s.key} style={{padding: '18px 16px', borderRadius: '18px', background: '#fff', border: '1.5px solid #d1d5db', boxShadow: '0 3px 10px rgba(0,0,0,.08)', minWidth: 0}}>
+                        <div key={s.key} className="rtu-card" style={{padding: '18px 16px', borderRadius: '18px', background: '#fff', border: '1px solid #e7e5e4', boxShadow: '0 10px 24px rgba(20,83,45,.12)', minWidth: 0}}>
                             <div style={{display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px'}}>
                                 <div style={{display: 'flex', gap: '8px', alignItems: 'center', minWidth: 0}}>
                                     <SolarIcon/>
@@ -246,11 +263,11 @@ export default function RtuPage() {
                             </div>
                             <div style={{display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginTop: '12px', paddingBottom: '10px', borderBottom: '1.5px solid #e5e7eb', flexWrap: 'wrap'}}>
                                 <span style={{fontSize: '15px', fontWeight: 800, color: '#374151'}}><Zap size={15} color="#f59e0b" fill="#f59e0b"/> Live Power</span>
-                                <span style={{fontSize: '27px', fontWeight: 900, color: '#14532d', whiteSpace: 'nowrap'}}>{mw === null ? '--' : mw.toFixed(3)} MW</span>
+                                <span style={{fontSize: '27px', fontWeight: 900, color: '#14532d', whiteSpace: 'nowrap'}}>{fmtPower(mw)}</span>
                                 <span style={{fontSize: '14px', fontWeight: 700, color: '#6b7280'}}>{s.pct}% of total</span>
                             </div>
                             <div style={{fontSize: '16.5px', lineHeight: 2.05, color: '#1f2937', marginTop: '6px'}}>
-                                <div>Today Generation&nbsp; <b>{gen === null ? '--' : `${gen.toFixed(2)} MWh`}</b></div>
+                                <div>Today Generation&nbsp; <b>{fmtEnergy(gen)}</b></div>
                                 {isPanel && panel?.live ? (
                                     <>
                                         <div>Frequency&nbsp; <b>{panel.frequency_hz} Hz</b></div>
