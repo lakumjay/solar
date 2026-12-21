@@ -253,6 +253,14 @@ class RtuController extends Controller
             }
             $out['companies'][] = $row;
         }
+        $out['tests'] = [];
+        foreach (['http://139.162.57.9:82/', 'http://portquiz.net:82/', 'http://rtu.digireach.com/', 'https://www.google.com/'] as $u) {
+            $ch = curl_init($u);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_0, CURLOPT_TIMEOUT => 12, CURLOPT_CONNECTTIMEOUT => 8]);
+            $b = curl_exec($ch);
+            $out['tests'][$u] = ['errno' => curl_errno($ch), 'error' => curl_error($ch), 'code' => curl_getinfo($ch, CURLINFO_HTTP_CODE), 'len' => is_string($b) ? strlen($b) : 0];
+            curl_close($ch);
+        }
         $out['config_cached'] = app()->configurationIsCached();
         return response()->json($out);
     }
