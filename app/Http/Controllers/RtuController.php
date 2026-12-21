@@ -61,7 +61,7 @@ class RtuController extends Controller
                     $row['frequency_hz'] = isset($pushedFresh['frequency_hz']) ? round((float) $pushedFresh['frequency_hz'], 2) : null;
                     $row['current_a'] = isset($pushedFresh['current_a']) ? round((float) $pushedFresh['current_a'], 1) : null;
                     $row['ghi'] = isset($pushedFresh['ghi']) ? round((float) $pushedFresh['ghi']) : null;
-                    $row['last_reading'] = $pushedFresh['last_reading'] ?? null;
+                    $row['last_reading'] = $this->to12Hour($pushedFresh['last_reading'] ?? null);
                     $row['pushed_at'] = $pushedFresh['pushed_at'] ?? null;
                     if ($row['power_mw'] !== null) { $totalMw += $row['power_mw']; $liveCount++; }
                 } else try {
@@ -83,7 +83,7 @@ class RtuController extends Controller
                     $row['frequency_hz'] = isset($values['freq']) ? round((float) $values['freq'], 2) : null;
                     $row['current_a'] = isset($values['ir']) ? round((float) $values['ir'], 1) : null;
                     $row['ghi'] = isset($values['ghi']) ? round((float) $values['ghi']) : null;
-                    $row['last_reading'] = $data['pc_time'] ?? null;
+                    $row['last_reading'] = $this->to12Hour($data['pc_time'] ?? null);
                     if ($row['power_mw'] !== null) {
                         $totalMw += $row['power_mw'];
                         $liveCount++;
@@ -98,7 +98,7 @@ class RtuController extends Controller
                         $row['frequency_hz'] = isset($pushed['frequency_hz']) ? round((float) $pushed['frequency_hz'], 2) : null;
                         $row['current_a'] = isset($pushed['current_a']) ? round((float) $pushed['current_a'], 1) : null;
                         $row['ghi'] = isset($pushed['ghi']) ? round((float) $pushed['ghi']) : null;
-                        $row['last_reading'] = $pushed['last_reading'] ?? null;
+                        $row['last_reading'] = $this->to12Hour($pushed['last_reading'] ?? null);
                         if ($row['power_mw'] !== null) {
                             $totalMw += $row['power_mw'];
                             $liveCount++;
@@ -118,7 +118,7 @@ class RtuController extends Controller
             'companies' => $companies,
             'total_power_mw' => $liveCount ? round($totalMw, 3) : null,
             'live_companies' => $liveCount,
-            'checked_at' => now('Asia/Kolkata')->format('d-m-Y H:i:s'),
+            'checked_at' => now('Asia/Kolkata')->format('d-m-Y h:i:s A'),
         ]);
     }
 
@@ -263,7 +263,7 @@ class RtuController extends Controller
             'current_a' => $request->input('current_a'),
             'ghi' => $request->input('ghi'),
             'last_reading' => $request->input('last_reading'),
-            'pushed_at' => now('Asia/Kolkata')->format('d-m-Y H:i:s'),
+            'pushed_at' => now('Asia/Kolkata')->format('d-m-Y h:i:s A'),
             'pushed_ts' => time(),
         ];
         $dir = storage_path('app/rtu');
@@ -276,9 +276,9 @@ class RtuController extends Controller
         $today = now('Asia/Kolkata')->format('Y-m-d');
         $hist = array_values(array_filter($hist, fn ($h) => ($h['date'] ?? '') === $today));
         $last = end($hist);
-        if (! $last || ($last['reading'] ?? null) !== $payload['last_reading'] || (time() - (int) ($last['ts'] ?? 0)) >= 60) {
-            $hist[] = ['date' => $today, 'ts' => time(), 'time' => now('Asia/Kolkata')->format('H:i'), 'reading' => $payload['last_reading'], 'power_mw' => $payload['power_mw']];
-            $hist = array_slice($hist, -600);
+        if (! $last || ($last['reading'] ?? null) !== $payload['last_reading'] || (time() - (int) ($last['ts'] ?? 0)) >= 20) {
+            $hist[] = ['date' => $today, 'ts' => time(), 'time' => now('Asia/Kolkata')->format('h:i A'), 'reading' => $payload['last_reading'], 'power_mw' => $payload['power_mw']];
+            $hist = array_slice($hist, -2000);
             file_put_contents($histFile, json_encode($hist));
         }
 
@@ -311,4 +311,23 @@ class RtuController extends Controller
         return is_array($data) ? $data : null;
     }
 
+    /** Portal time 24-hour me aata hai, Jay order: app me hamesha 12-hour AM/PM. */
+    private function to12Hour(?string $value): ?string
+    {
+        if (! $value || preg_match('/\b(AM|PM)\b/i', $value)) {
+            return $value;
+        }
+        foreach (['Y-m-d H:i:s', 'd-m-Y H:i:s', 'Y-m-d H:i', 'd-m-Y H:i'] as $format) {
+            try {
+                $dt = \Carbon\Carbon::createFromFormat($format, trim($value), 'Asia/Kolkata');
+                if ($dt) {
+                    return $dt->format('d-m-Y h:i:s A');
+                }
+            } catch (\Throwable $e) {
+                continue;
+            }
+        }
+
+        return $value;
+    }
 }
