@@ -320,6 +320,7 @@ class RtuController extends Controller
             }
             $out['companies'][] = $row;
         }
+        $out['pushed_kashtbhanjan'] = $this->pushedData('kashtbhanjan');
         $out['config_cached'] = app()->configurationIsCached();
         return response()->json($out);
     }
