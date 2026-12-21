@@ -146,13 +146,13 @@ export default function RtuPage() {
     const shareGen = s => (todayGen === null || Number.isNaN(todayGen) ? null : todayGen * s.pct / 100);
 
     return (
-        <div className="rtu-wrap" style={{padding: '14px', width: '100%', maxWidth: '980px', margin: '0 auto', background: '#fdf6e9', borderRadius: '18px', overflowX: 'hidden'}}>
+        <div className="rtu-wrap" style={{padding: '16px 14px 20px', width: '100%', maxWidth: '980px', margin: '0 auto', background: 'linear-gradient(180deg,#fff8ea,#fdf3df)', borderRadius: '18px', overflowX: 'hidden'}}>
             <style>{`
                 @keyframes rtuFlow { to { stroke-dashoffset: -36; } }
                 .rtu-wire { stroke-dasharray: 2 10; stroke-linecap: round; animation: rtuFlow 0.55s linear infinite; }
                 .rtu-wrap,.rtu-wrap *{box-sizing:border-box}
-                .rtu-company-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
-                .rtu-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+                .rtu-company-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px}
+                .rtu-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
                 .rtu-total-num{font-size:clamp(38px,12vw,62px);white-space:nowrap}
                 .rtu-wire-mobile{display:none}
                 @media (max-width:700px){
@@ -172,7 +172,7 @@ export default function RtuPage() {
 
             {/* Header: title left, Refresh right. Portal button Jay order se removed 2026-12-21 */}
             <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap'}}>
-                <h2 style={{margin: 0, fontSize: '27px', fontWeight: 900, color: '#14532d', display: 'flex', alignItems: 'center', gap: '6px'}}>
+                <h2 style={{margin: 0, fontSize: 'clamp(23px,7vw,29px)', fontWeight: 900, color: '#14532d', display: 'flex', alignItems: 'center', gap: '6px'}}>
                     <Zap size={28} color="#f59e0b" fill="#f59e0b"/> RTU Live Power
                 </h2>
                 <div style={{display: 'flex', gap: '8px'}}>
@@ -183,8 +183,8 @@ export default function RtuPage() {
             </div>
 
             {/* Bada green total card */}
-            <div className="rtu-total-bg" style={{marginTop: '14px', padding: '26px 16px 22px', borderRadius: '22px', textAlign: 'center', color: '#fff', boxShadow: '0 14px 32px rgba(6,40,24,.4)', overflow: 'hidden'}}>
-                <div style={{fontSize: '19px', fontWeight: 800, textShadow: '0 1px 4px rgba(0,0,0,.45)'}}>4 Company Total Live Power</div>
+            <div className="rtu-total-bg" style={{marginTop: '14px', padding: '28px 16px 24px', borderRadius: '24px', border: '1px solid rgba(255,255,255,.35)', textAlign: 'center', color: '#fff', boxShadow: '0 14px 32px rgba(6,40,24,.4)', overflow: 'hidden'}}>
+                <div style={{fontSize: '18px', fontWeight: 800, letterSpacing: '.2px', textShadow: '0 1px 4px rgba(0,0,0,.45)'}}>4 Company Total Live Power</div>
                 <div className="rtu-total-num" style={{fontWeight: 900, lineHeight: 1.12, textShadow: '0 2px 8px rgba(0,0,0,.45)'}}>
                     {loading ? '...' : (total === null ? 'Live data nahi' : fmtPower(total))}
                 </div>
@@ -201,10 +201,10 @@ export default function RtuPage() {
                 {SHARES.map(s => {
                     const mw = shareMw(s);
                     return (
-                        <div key={s.key} className="rtu-card" style={{padding: '18px 10px 16px', borderRadius: '16px', background: '#fff', textAlign: 'center', border: '1px solid #e7e5e4', boxShadow: '0 10px 24px rgba(20,83,45,.12)', minWidth: 0}}>
+                        <div key={s.key} className="rtu-card" style={{padding: '20px 10px 18px', borderRadius: '18px', background: '#fff', textAlign: 'center', border: '1px solid #e7e5e4', boxShadow: '0 12px 28px rgba(20,83,45,.14)', minWidth: 0}}>
                             <div style={{display: 'flex', justifyContent: 'center'}}><SolarIcon/></div>
-                            <div style={{fontSize: '18px', fontWeight: 900, color: '#111827', lineHeight: 1.3, marginTop: '8px', minHeight: '47px'}}>{s.name}</div>
-                            <div style={{display: 'inline-block', marginTop: '9px', padding: '7px 14px', borderRadius: '999px', background: '#dcfce7', color: '#14532d', fontSize: '18px', fontWeight: 900, whiteSpace: 'nowrap'}}>
+                            <div style={{fontSize: '17px', fontWeight: 900, color: '#111827', lineHeight: 1.35, marginTop: '10px', minHeight: '46px'}}>{s.name}</div>
+                            <div style={{display: 'inline-block', marginTop: '9px', padding: '8px 16px', borderRadius: '999px', background: '#dcfce7', color: '#14532d', fontSize: '18px', fontWeight: 900, whiteSpace: 'nowrap'}}>
                                 {fmtPower(mw)}
                             </div>
                         </div>
@@ -224,7 +224,7 @@ export default function RtuPage() {
                 <path d="M 25 0 L 25 18 C 25 34, 50 30, 50 44 M 75 0 L 75 18 C 75 34, 50 30, 50 44" fill="none" stroke="#16a34a" strokeWidth="3" className="rtu-wire"/>
             </svg>
             <div style={{textAlign: 'center'}}>
-                <span style={{display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', maxWidth: '100%', gap: '8px', padding: '12px 16px', lineHeight: 1.4, borderRadius: '999px', border: '2px solid #16a34a', background: '#f0fdf4', color: '#14532d', fontSize: '17px', fontWeight: 900}}>
+                <span style={{display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', maxWidth: '100%', gap: '8px', padding: '13px 18px', lineHeight: 1.4, borderRadius: '999px', border: '2px solid #16a34a', background: '#f0fdf4', color: '#14532d', fontSize: '17px', fontWeight: 900}}>
                     <Zap size={19} color="#f59e0b" fill="#f59e0b"/>
                     Combined line flow: {total === null ? '--' : fmtPower(total)} to 66 kV SS
                 </span>
@@ -235,7 +235,7 @@ export default function RtuPage() {
             </svg>
 
             {/* 66 kV Substation box */}
-            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '16px', borderRadius: '18px', background: 'linear-gradient(120deg,#14532d,#166534)', color: '#fff', boxShadow: '0 8px 20px rgba(20,83,45,.35)'}}>
+            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '18px 16px', borderRadius: '20px', background: 'linear-gradient(120deg,#0f3d22,#166534)', color: '#fff', boxShadow: '0 8px 20px rgba(20,83,45,.35)'}}>
                 <span style={{display: 'inline-flex', padding: '8px', borderRadius: '12px', border: '2px solid rgba(255,255,255,.65)'}}><TowerIcon/></span>
                 <span style={{fontSize: 'clamp(24px,7vw,30px)', fontWeight: 900, whiteSpace: 'nowrap'}}>66 kV Substation</span>
             </div>
@@ -251,7 +251,7 @@ export default function RtuPage() {
                     const gen = shareGen(s);
                     const isPanel = s.key === 'kashtbhanjan';
                     return (
-                        <div key={s.key} className="rtu-card" style={{padding: '18px 16px', borderRadius: '18px', background: '#fff', border: '1px solid #e7e5e4', boxShadow: '0 10px 24px rgba(20,83,45,.12)', minWidth: 0}}>
+                        <div key={s.key} className="rtu-card" style={{padding: '20px 18px', borderRadius: '20px', background: '#fff', border: '1px solid #e7e5e4', boxShadow: '0 10px 24px rgba(20,83,45,.12)', minWidth: 0}}>
                             <div style={{display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px'}}>
                                 <div style={{display: 'flex', gap: '8px', alignItems: 'center', minWidth: 0}}>
                                     <SolarIcon/>
@@ -263,7 +263,7 @@ export default function RtuPage() {
                             </div>
                             <div style={{display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginTop: '12px', paddingBottom: '10px', borderBottom: '1.5px solid #e5e7eb', flexWrap: 'wrap'}}>
                                 <span style={{fontSize: '15px', fontWeight: 800, color: '#374151'}}><Zap size={15} color="#f59e0b" fill="#f59e0b"/> Live Power</span>
-                                <span style={{fontSize: '27px', fontWeight: 900, color: '#14532d', whiteSpace: 'nowrap'}}>{fmtPower(mw)}</span>
+                                <span style={{fontSize: '28px', fontWeight: 900, color: '#14532d', letterSpacing: '-.3px', whiteSpace: 'nowrap'}}>{fmtPower(mw)}</span>
                                 <span style={{fontSize: '14px', fontWeight: 700, color: '#6b7280'}}>{s.pct}% of total</span>
                             </div>
                             <div style={{fontSize: '16.5px', lineHeight: 2.05, color: '#1f2937', marginTop: '6px'}}>
@@ -287,7 +287,7 @@ export default function RtuPage() {
             </div>
 
             {/* Graph */}
-            <div style={{marginTop: '16px', padding: '16px 12px', borderRadius: '18px', background: '#fff', border: '1.5px solid #d1d5db'}}>
+            <div style={{marginTop: '18px', padding: '18px 14px', borderRadius: '20px', background: '#fff', border: '1px solid #e7e5e4', boxShadow: '0 12px 28px rgba(20,83,45,.12)'}}>
                 <div style={{fontSize: '20px', fontWeight: 900, marginBottom: '8px', color: '#14532d'}}>📈 Aaj Ka Power Graph</div>
                 <PowerGraph history={panel?.history}/>
                 <div style={{fontSize: '14.5px', color: '#6b7280', textAlign: 'center', lineHeight: 1.7}}>
