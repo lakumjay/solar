@@ -152,6 +152,7 @@ def main():
     deadline = time.time() + loop_seconds
     pushes = 0
     while True:
+        cycle_start = time.time()
         try:
             payload = fetch_live(username, password)
             result = push_to_app(payload)
@@ -161,7 +162,8 @@ def main():
             print("relay error:", e, flush=True)
         if time.time() + interval >= deadline:
             break
-        time.sleep(interval)
+        # Push har 5 second ho: fetch/push me laga time ghata kar so jao.
+        time.sleep(max(0, interval - (time.time() - cycle_start)))
     print("total pushes:", pushes)
     return 0 if pushes else 1
 
