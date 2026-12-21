@@ -23,7 +23,7 @@ function PowerGraph({history}) {
             </div>
         );
     }
-    const W = 640, H = 260, L = 58, R = 14, T = 18, B = 38;
+    const W = 360, H = 240, L = 46, R = 10, T = 20, B = 34;
     const values = pts.map(p => Number(p.power_mw));
     const maxV = Math.max(...values, 0.1) * 1.15;
     const x = i => L + (i / (pts.length - 1)) * (W - L - R);
@@ -37,14 +37,14 @@ function PowerGraph({history}) {
             {ticks.map((t, i) => (
                 <g key={i}>
                     <line x1={L} y1={y(t)} x2={W - R} y2={y(t)} stroke="#e5e7eb" strokeWidth="1.5"/>
-                    <text x={L - 8} y={y(t) + 6} textAnchor="end" fontSize="17" fontWeight="700" fill="#374151">{t.toFixed(2)}</text>
+                    <text x={L - 8} y={y(t) + 6} textAnchor="end" fontSize="13" fontWeight="700" fill="#374151">{t.toFixed(2)}</text>
                 </g>
             ))}
             <path d={area} fill="#16a34a" opacity="0.14"/>
-            <path d={line} fill="none" stroke="#16a34a" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round"/>
+            <path d={line} fill="none" stroke="#16a34a" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/>
             <circle cx={x(pts.length - 1)} cy={y(values[values.length - 1])} r="7" fill="#f59e0b" stroke="#fff" strokeWidth="3"/>
             {timeIdx.map(i => (
-                <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="17" fontWeight="700" fill="#374151">{pts[i].time}</text>
+                <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="13" fontWeight="700" fill="#374151">{pts[i].time}</text>
             ))}
             <text x={L} y={14} fontSize="15" fontWeight="700" fill="#6b7280">MW</text>
         </svg>
@@ -105,10 +105,21 @@ export default function RtuPage() {
     const shareGen = s => (todayGen === null || Number.isNaN(todayGen) ? null : todayGen * s.pct / 100);
 
     return (
-        <div style={{padding: '14px', maxWidth: '980px', margin: '0 auto', background: '#fdf6e9', borderRadius: '18px'}}>
+        <div className="rtu-wrap" style={{padding: '14px', width: '100%', maxWidth: '980px', margin: '0 auto', background: '#fdf6e9', borderRadius: '18px', overflowX: 'hidden'}}>
             <style>{`
                 @keyframes rtuFlow { to { stroke-dashoffset: -36; } }
                 .rtu-wire { stroke-dasharray: 2 10; stroke-linecap: round; animation: rtuFlow 0.55s linear infinite; }
+                .rtu-wrap,.rtu-wrap *{box-sizing:border-box}
+                .rtu-company-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+                .rtu-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+                .rtu-total-num{font-size:clamp(38px,12vw,62px);white-space:nowrap}
+                .rtu-wire-mobile{display:none}
+                @media (max-width:700px){
+                    .rtu-company-grid{grid-template-columns:1fr 1fr;gap:10px}
+                    .rtu-detail-grid{grid-template-columns:1fr;gap:12px}
+                    .rtu-wires-desktop{display:none}
+                    .rtu-wire-mobile{display:block}
+                }
                 .rtu-total-bg {
                     background:
                         radial-gradient(circle at 12% 78%, rgba(253,224,71,.95) 0 34px, rgba(253,224,71,.35) 58px, transparent 92px),
@@ -138,7 +149,7 @@ export default function RtuPage() {
             {/* Bada green total card */}
             <div className="rtu-total-bg" style={{marginTop: '14px', padding: '26px 16px 22px', borderRadius: '20px', textAlign: 'center', color: '#fff', boxShadow: '0 8px 22px rgba(20,83,45,.35)'}}>
                 <div style={{fontSize: '19px', fontWeight: 800, textShadow: '0 1px 4px rgba(0,0,0,.45)'}}>4 Company Total Live Power</div>
-                <div style={{fontSize: '62px', fontWeight: 900, lineHeight: 1.12, textShadow: '0 2px 8px rgba(0,0,0,.45)'}}>
+                <div className="rtu-total-num" style={{fontWeight: 900, lineHeight: 1.12, textShadow: '0 2px 8px rgba(0,0,0,.45)'}}>
                     {loading ? '...' : (total === null ? 'Live data nahi' : `${total.toFixed(3)} MW`)}
                 </div>
                 <div style={{fontSize: '16px', fontWeight: 700, lineHeight: 1.65, textShadow: '0 1px 4px rgba(0,0,0,.5)'}}>
@@ -150,14 +161,14 @@ export default function RtuPage() {
             {error && <p style={{color: '#dc2626', marginTop: '12px', fontSize: '16px', fontWeight: 700}}>{error}</p>}
 
             {/* 4 company white box */}
-            <div style={{display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: '10px', marginTop: '16px'}}>
+            <div className="rtu-company-grid">
                 {SHARES.map(s => {
                     const mw = shareMw(s);
                     return (
-                        <div key={s.key} style={{padding: '14px 6px 12px', borderRadius: '16px', background: '#fff', textAlign: 'center', border: '1.5px solid #d1d5db', boxShadow: '0 3px 10px rgba(0,0,0,.08)', minWidth: 0}}>
+                        <div key={s.key} style={{padding: '16px 10px 14px', borderRadius: '16px', background: '#fff', textAlign: 'center', border: '1.5px solid #d1d5db', boxShadow: '0 3px 10px rgba(0,0,0,.08)', minWidth: 0}}>
                             <div style={{display: 'flex', justifyContent: 'center'}}><SolarIcon/></div>
-                            <div style={{fontSize: '16px', fontWeight: 900, color: '#111827', lineHeight: 1.25, marginTop: '6px', overflowWrap: 'break-word'}}>{s.name}</div>
-                            <div style={{display: 'inline-block', marginTop: '9px', padding: '5px 12px', borderRadius: '999px', background: '#dcfce7', color: '#14532d', fontSize: '16px', fontWeight: 900, whiteSpace: 'nowrap'}}>
+                            <div style={{fontSize: '18px', fontWeight: 900, color: '#111827', lineHeight: 1.3, marginTop: '8px', minHeight: '47px'}}>{s.name}</div>
+                            <div style={{display: 'inline-block', marginTop: '9px', padding: '7px 14px', borderRadius: '999px', background: '#dcfce7', color: '#14532d', fontSize: '18px', fontWeight: 900, whiteSpace: 'nowrap'}}>
                                 {mw === null ? '-- MW' : `${mw.toFixed(3)} MW`}
                             </div>
                         </div>
@@ -166,15 +177,18 @@ export default function RtuPage() {
             </div>
 
             {/* Hari dotted taar milti hui */}
-            <svg viewBox="0 0 640 120" style={{width: '100%', display: 'block'}} role="img" aria-label="4 company power 66kV line me ja raha hai">
+            <svg className="rtu-wires-desktop" viewBox="0 0 640 120" style={{width: '100%', display: 'block'}} role="img" aria-label="4 company power 66kV line me ja raha hai">
                 {[80, 240, 400, 560].map((x, i) => (
                     <path key={i} d={`M ${x} 2 C ${x} 62, 320 48, 320 104`} fill="none" stroke="#16a34a" strokeWidth="7" className="rtu-wire"/>
                 ))}
                 <circle cx="320" cy="108" r="8" fill="#16a34a"/>
             </svg>
 
+            <svg className="rtu-wire-mobile" viewBox="0 0 100 44" style={{width: '100%', height: '44px'}} aria-hidden="true">
+                <path d="M 25 0 L 25 18 C 25 34, 50 30, 50 44 M 75 0 L 75 18 C 75 34, 50 30, 50 44" fill="none" stroke="#16a34a" strokeWidth="3" className="rtu-wire"/>
+            </svg>
             <div style={{textAlign: 'center'}}>
-                <span style={{display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', borderRadius: '999px', border: '2px solid #16a34a', background: '#f0fdf4', color: '#14532d', fontSize: '17px', fontWeight: 900}}>
+                <span style={{display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', maxWidth: '100%', gap: '8px', padding: '12px 16px', lineHeight: 1.4, borderRadius: '999px', border: '2px solid #16a34a', background: '#f0fdf4', color: '#14532d', fontSize: '17px', fontWeight: 900}}>
                     <Zap size={19} color="#f59e0b" fill="#f59e0b"/>
                     Combined line flow: {total === null ? '--' : `${total.toFixed(3)} MW`} to 66 kV SS
                 </span>
@@ -187,7 +201,7 @@ export default function RtuPage() {
             {/* 66 kV Substation box */}
             <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '16px', borderRadius: '18px', background: 'linear-gradient(120deg,#14532d,#166534)', color: '#fff', boxShadow: '0 8px 20px rgba(20,83,45,.35)'}}>
                 <span style={{display: 'inline-flex', padding: '8px', borderRadius: '12px', border: '2px solid rgba(255,255,255,.65)'}}><TowerIcon/></span>
-                <span style={{fontSize: '30px', fontWeight: 900}}>66 kV Substation</span>
+                <span style={{fontSize: 'clamp(24px,7vw,30px)', fontWeight: 900, whiteSpace: 'nowrap'}}>66 kV Substation</span>
             </div>
 
             <p style={{fontSize: '15px', color: '#6b7280', textAlign: 'center', margin: '12px 0 0', lineHeight: 1.6}}>
@@ -195,17 +209,17 @@ export default function RtuPage() {
             </p>
 
             {/* 2x2 detail card */}
-            <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginTop: '16px'}}>
+            <div className="rtu-detail-grid">
                 {SHARES.map(s => {
                     const mw = shareMw(s);
                     const gen = shareGen(s);
                     const isPanel = s.key === 'kashtbhanjan';
                     return (
-                        <div key={s.key} style={{padding: '16px 14px', borderRadius: '18px', background: '#fff', border: '1.5px solid #d1d5db', boxShadow: '0 3px 10px rgba(0,0,0,.08)', minWidth: 0}}>
+                        <div key={s.key} style={{padding: '18px 16px', borderRadius: '18px', background: '#fff', border: '1.5px solid #d1d5db', boxShadow: '0 3px 10px rgba(0,0,0,.08)', minWidth: 0}}>
                             <div style={{display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px'}}>
                                 <div style={{display: 'flex', gap: '8px', alignItems: 'center', minWidth: 0}}>
                                     <SolarIcon/>
-                                    <span style={{fontSize: '18px', fontWeight: 900, color: '#111827', lineHeight: 1.25}}>{s.name}</span>
+                                    <span style={{fontSize: '20px', fontWeight: 900, color: '#111827', lineHeight: 1.3}}>{s.name}</span>
                                 </div>
                                 {panel?.live && (
                                     <span style={{flexShrink: 0, padding: '3px 10px', borderRadius: '999px', background: '#dcfce7', color: '#166534', fontSize: '13px', fontWeight: 900}}>● LIVE</span>
@@ -213,10 +227,10 @@ export default function RtuPage() {
                             </div>
                             <div style={{display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginTop: '12px', paddingBottom: '10px', borderBottom: '1.5px solid #e5e7eb', flexWrap: 'wrap'}}>
                                 <span style={{fontSize: '15px', fontWeight: 800, color: '#374151'}}><Zap size={15} color="#f59e0b" fill="#f59e0b"/> Live Power</span>
-                                <span style={{fontSize: '24px', fontWeight: 900, color: '#14532d'}}>{mw === null ? '--' : mw.toFixed(3)} MW</span>
+                                <span style={{fontSize: '27px', fontWeight: 900, color: '#14532d', whiteSpace: 'nowrap'}}>{mw === null ? '--' : mw.toFixed(3)} MW</span>
                                 <span style={{fontSize: '14px', fontWeight: 700, color: '#6b7280'}}>{s.pct}% of total</span>
                             </div>
-                            <div style={{fontSize: '15.5px', lineHeight: 2.05, color: '#1f2937', marginTop: '6px'}}>
+                            <div style={{fontSize: '16.5px', lineHeight: 2.05, color: '#1f2937', marginTop: '6px'}}>
                                 <div>Today Generation&nbsp; <b>{gen === null ? '--' : `${gen.toFixed(2)} MWh`}</b></div>
                                 {isPanel && panel?.live ? (
                                     <>
