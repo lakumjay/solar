@@ -101,6 +101,10 @@ def fetch_live(username, password):
 def push_to_app(payload):
     jar = CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    opener.addheaders = [
+        ("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"),
+        ("Accept", "application/json"),
+    ]
     with opener.open(f"{APP_BASE}/api/csrf-token", timeout=30) as r:
         token = json.loads(r.read().decode())["csrf_token"]
     body = json.dumps({
