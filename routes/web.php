@@ -65,6 +65,7 @@ Route::prefix('api')->group(function () {
         Route::get('me', [AuthController::class, 'me']);
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('dashboard/live-solar', [ISolarCloudController::class, 'liveDashboard']);
+        Route::get('rtu/live', [\App\Http\Controllers\RtuController::class, 'live']);
         Route::post('dashboard/plant-location', [ISolarCloudController::class, 'updatePlantLocation']);
         Route::post('plant-location', [ISolarCloudController::class, 'updatePlantLocation']);
         Route::get('isolarcloud/status', [ISolarCloudController::class, 'status']);
