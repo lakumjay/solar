@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""RTU relay: Digital Reach portal se live data laakar Solar app me push.
+
+Live hosting (cPanel) outbound port 82 band hai, isliye ye script GitHub
+Actions par har 5 minute chalti hai. Credentials sirf GitHub Secrets se
+aate hain (RTU_KASHTBHANJAN_USERNAME / RTU_KASHTBHANJAN_PASSWORD),
+code me kabhi nahi. Portal HTTP/1.1 chunked reply kaat deta hai,
+HTTP/1.0 se pura khulta hai (verified 2026-12-21).
+"""
+import http.client
+import json
+import os
+import re
+import sys
+import urllib.parse
+import urllib.request
+import uuid
+from http.cookiejar import CookieJar
+
+PORTAL_HOST = "rtu.digireach.com"
+PORTAL_PORT = 82
+APP_BASE = "https://www.rns.snwebkarma.in"
+PLANT_ID = os.environ.get("RTU_KASHTBHANJAN_PLANT_ID", "437")
+MANUFACTURE_ID = os.environ.get("RTU_KASHTBHANJAN_MANUFACTURE_ID", "1")
+
+
+def portal_request(method, path, cookies, body=None, content_type=None):
+    conn = http.client.HTTPConnection(PORTAL_HOST, PORTAL_PORT, timeout=30)
+    conn._http_vsn = 10
+    conn._http_vsn_str = "HTTP/1.0"
+    headers = {"X-Requested-With": "XMLHttpRequest"}
+    if cookies:
+        headers["Cookie"] = cookies
+    if content_type:
+        headers["Content-Type"] = content_type
+    conn.request(method, path, body=body, headers=headers)
+    resp = conn.getresponse()
+    data = resp.read().decode("utf-8", "replace")
+    set_cookies = resp.getheaders()
+    conn.close()
+    pairs = {}
+    if cookies:
+        for part in cookies.split(";"):
+            if "=" in part:
+                k, v = part.strip().split("=", 1)
+                pairs[k] = v
+    for name, value in set_cookies:
+        if name.lower() == "set-cookie":
+            first = value.split(";")[0]
+            if "=" in first:
+                k, v = first.split("=", 1)
+                pairs[k.strip()] = v.strip()
+    new_cookies = "; ".join(f"{k}={v}" for k, v in pairs.items())
+    return resp.status, data, new_cookies
+
+
+def fetch_live(username, password):
+    _, login_page, cookies = portal_request("GET", "/", "")
+    m = re.search(r'name="_token" value="([^"]+)"', login_page)
+    if not m:
+        raise RuntimeError("RTU login page par token nahi mila")
+    boundary = "----rtu" + uuid.uuid4().hex
+    fields = {"_token": m.group(1), "username": username, "password": password}
+    parts = []
+    for k, v in fields.items():
+        parts.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n"
+        )
+    body = ("".join(parts) + f"--{boundary}--\r\n").encode()
+    _, login_resp, cookies = portal_request(
+        "POST", "/login", cookies, body=body,
+        content_type=f"multipart/form-data; boundary={boundary}",
+    )
+    if "Login successful" not in login_resp:
+        try:
+            ok = json.loads(login_resp).get("status")
+        except Exception:
+            ok = False
+        if not ok:
+            raise RuntimeError("RTU login fail")
+    path = f"/dashboard/live/data?plantId={PLANT_ID}&manufactureId={MANUFACTURE_ID}"
+    _, data_resp, _ = portal_request("GET", path, cookies)
+    data = json.loads(data_resp)
+    values = {}
+    for item in data.get("data", []):
+        if isinstance(item, dict) and "key" in item:
+            values[item["key"]] = item.get("value")
+    if "kw_total" not in values:
+        raise RuntimeError("RTU live data me kw_total nahi mila")
+    return {
+        "power_mw": values.get("kw_total"),
+        "today_generation_mwh": (data.get("exp_emp") or {}).get("energy_generation"),
+        "voltage_kv": values.get("vr"),
+        "frequency_hz": values.get("freq"),
+        "current_a": values.get("ir"),
+        "ghi": values.get("ghi"),
+        "last_reading": data.get("pc_time"),
+    }
+
+
+def push_to_app(payload):
+    jar = CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    with opener.open(f"{APP_BASE}/api/csrf-token", timeout=30) as r:
+        token = json.loads(r.read().decode())["csrf_token"]
+    body = json.dumps({
+        "secret": os.environ["RTU_PUSH_SECRET"],
+        "company": "kashtbhanjan",
+        **payload,
+    }).encode()
+    req = urllib.request.Request(
+        f"{APP_BASE}/api/rtu/push", data=body, method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "X-CSRF-TOKEN": token,
+        },
+    )
+    with opener.open(req, timeout=30) as r:
+        return json.loads(r.read().decode())
+
+
+def main():
+    username = os.environ.get("RTU_KASHTBHANJAN_USERNAME", "")
+    password = os.environ.get("RTU_KASHTBHANJAN_PASSWORD", "")
+    if not username or not password:
+        print("RTU secrets set nahi hain")
+        return 1
+    payload = fetch_live(username, password)
+    result = push_to_app(payload)
+    print("pushed:", json.dumps(payload))
+    print("app response ok:", result.get("ok"))
+    return 0 if result.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
