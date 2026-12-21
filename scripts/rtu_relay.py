@@ -55,7 +55,15 @@ def portal_request(method, path, cookies, body=None, content_type=None):
     return resp.status, data, new_cookies
 
 
+_session = {"cookies": ""}
+
+
 def fetch_live(username, password):
+    if _session["cookies"]:
+        try:
+            return _live_data(_session["cookies"])
+        except Exception:
+            _session["cookies"] = ""
     _, login_page, cookies = portal_request("GET", "/", "")
     m = re.search(r'name="_token" value="([^"]+)"', login_page)
     if not m:
@@ -79,6 +87,11 @@ def fetch_live(username, password):
             ok = False
         if not ok:
             raise RuntimeError("RTU login fail")
+    _session["cookies"] = cookies
+    return _live_data(cookies)
+
+
+def _live_data(cookies):
     path = f"/dashboard/live/data?plantId={PLANT_ID}&manufactureId={MANUFACTURE_ID}"
     _, data_resp, _ = portal_request("GET", path, cookies)
     data = json.loads(data_resp)
@@ -133,8 +146,8 @@ def main():
         return 1
     # Ek run ke andar loop: har 5 second portal se data laakar app me
     # push. GitHub schedule har 5 minute run shuru karta hai, loop
-    # 280 second chalta hai taaki agla run overlap na kare.
-    loop_seconds = int(os.environ.get("RTU_LOOP_SECONDS", "280"))
+    # 900 second chalta hai, schedule miss ho to bhi data na ruke.
+    loop_seconds = int(os.environ.get("RTU_LOOP_SECONDS", "900"))
     interval = int(os.environ.get("RTU_INTERVAL_SECONDS", "5"))
     deadline = time.time() + loop_seconds
     pushes = 0
