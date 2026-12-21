@@ -58,7 +58,7 @@ function PowerGraph({history}) {
     if (pts.length < 1) {
         return (
             <div style={{padding: '18px', textAlign: 'center', color: '#6b7280', fontSize: '15px'}}>
-                Graph ke liye data jama ho raha hai. Thodi der me aaj ka power graph yahan dikhega.
+                --
             </div>
         );
     }
@@ -129,7 +129,7 @@ export default function RtuPage() {
             setData(res);
             setError(null);
         } catch (e) {
-            setError('RTU live data abhi nahi mila. Thodi der me dobara try karo.');
+            setError('Live data nahi mila');
         } finally {
             setLoading(false);
         }
@@ -189,8 +189,8 @@ export default function RtuPage() {
                     {loading ? '...' : (total === null ? 'Live data nahi' : fmtPower(total))}
                 </div>
                 <div style={{fontSize: '16px', fontWeight: 700, lineHeight: 1.65, textShadow: '0 1px 4px rgba(0,0,0,.5)'}}>
-                    {panel?.live && <div><span style={{color: '#4ade80'}}>●</span> 4 companies live{panel.pushed_at ? ` • Updated ${fmt12(panel.pushed_at)}` : ''}</div>}
-                    {panel?.last_reading && <div>Portal Last Reading: {fmt12(panel.last_reading)} • Har 5 second auto update</div>}
+                    {panel?.live && panel.pushed_at && <div><span style={{color: '#4ade80'}}>●</span> Updated {fmt12(panel.pushed_at)}</div>}
+                    {panel?.last_reading && <div>Last Reading: {fmt12(panel.last_reading)}</div>}
                 </div>
             </div>
 
@@ -226,7 +226,7 @@ export default function RtuPage() {
             <div style={{textAlign: 'center'}}>
                 <span style={{display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', maxWidth: '100%', gap: '8px', padding: '13px 18px', lineHeight: 1.4, borderRadius: '999px', border: '2px solid #16a34a', background: '#f0fdf4', color: '#14532d', fontSize: '17px', fontWeight: 900}}>
                     <Zap size={19} color="#f59e0b" fill="#f59e0b"/>
-                    Combined line flow: {total === null ? '--' : fmtPower(total)} to 66 kV SS
+                    {total === null ? '--' : fmtPower(total)} • 66 kV SS
                 </span>
             </div>
 
@@ -258,7 +258,7 @@ export default function RtuPage() {
                         <path d="M150 104 L132 196 M150 104 L168 196 M140 152 L160 152 M104 116 L196 116"/>
                         <path d="M490 104 L472 196 M490 104 L508 196 M480 152 L500 152 M444 116 L536 116"/>
                     </g>
-                    <text x="320" y="34" textAnchor="middle" fontSize="21" fontWeight="900" fill="#14532d">66 kV Line • Power Door Tak Ja Raha Hai</text>
+                    <text x="320" y="34" textAnchor="middle" fontSize="21" fontWeight="900" fill="#14532d">66 kV Line</text>
                 </svg>
             </div>
 
@@ -268,9 +268,6 @@ export default function RtuPage() {
                 <span style={{fontSize: 'clamp(24px,7vw,30px)', fontWeight: 900, whiteSpace: 'nowrap'}}>66 kV Substation</span>
             </div>
 
-            <p style={{fontSize: '15px', color: '#6b7280', textAlign: 'center', margin: '12px 0 0', lineHeight: 1.6}}>
-                Ye divide Kashtbhanjan panel ke real total se percent hisaab se hai (39.76 + 23.91 + 13.35 + 22.98 = 100%).
-            </p>
 
             {/* 2x2 detail card */}
             <div className="rtu-detail-grid">
@@ -303,11 +300,7 @@ export default function RtuPage() {
                                         <div>GHI&nbsp; <b>{panel.ghi} W/m²</b></div>
                                         <div>Current&nbsp; <b>{panel.current_a} A</b></div>
                                     </>
-                                ) : (
-                                    <div style={{color: '#6b7280', lineHeight: 1.6, fontSize: '14.5px'}}>
-                                        Panel total se {s.pct}% divide. Alag RTU reading is company ki nahi hai.
-                                    </div>
-                                )}
+                                ) : null}
                             </div>
                         </div>
                     );
@@ -318,10 +311,6 @@ export default function RtuPage() {
             <div style={{marginTop: '18px', padding: '18px 14px', borderRadius: '20px', background: '#fff', border: '1px solid #e7e5e4', boxShadow: '0 12px 28px rgba(20,83,45,.12)'}}>
                 <div style={{fontSize: '20px', fontWeight: 900, marginBottom: '8px', color: '#14532d'}}>📈 Aaj Ka Power Graph</div>
                 <PowerGraph history={panel?.history}/>
-                <div style={{fontSize: '14.5px', color: '#6b7280', textAlign: 'center', lineHeight: 1.7}}>
-                    {panel?.pushed_at && <div>App Update: {fmt12(panel.pushed_at)}</div>}
-                    {panel?.last_reading && <div>Portal Last Reading: {fmt12(panel.last_reading)}</div>}
-                </div>
             </div>
         </div>
     );
