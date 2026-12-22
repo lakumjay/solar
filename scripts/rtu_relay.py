@@ -91,10 +91,42 @@ def fetch_live(username, password):
     return _live_data(cookies)
 
 
+_discovered = {"done": False}
+
+
+def _discover(cookies, data):
+    # Ek baar portal ke asal fields log karo (koi secret/cookie nahi),
+    # taaki Export/Import/Hourly ke sahi naam pakke milein.
+    if _discovered["done"]:
+        return
+    _discovered["done"] = True
+    try:
+        print("DISCOVER top keys:", sorted(data.keys()), flush=True)
+        print("DISCOVER exp_emp:", json.dumps(data.get("exp_emp")), flush=True)
+        for k, v in data.items():
+            if k in ("data", "exp_emp"):
+                continue
+            print("DISCOVER field", k, ":", json.dumps(v)[:500], flush=True)
+        print("DISCOVER data items:", json.dumps(data.get("data"))[:2000], flush=True)
+        _, dash, _ = portal_request("GET", "/dashboard", cookies)
+        print("DISCOVER dashboard bytes:", len(dash), flush=True)
+        for needle in ("Energy Export", "Hourly Generation", "hourly", "export", "chart"):
+            idx = dash.lower().find(needle.lower())
+            if idx >= 0:
+                print("DISCOVER dash around", needle, ":", dash[max(0, idx - 400):idx + 800].replace("\n", " ")[:1200], flush=True)
+        urls = sorted(set(re.findall(r'["\']((?:/|https?://)[^"\']*(?:hourly|chart|energy|export|import|generation)[^"\']*)["\']', dash, re.I)))
+        print("DISCOVER dash urls:", json.dumps(urls[:60]), flush=True)
+        scripts = sorted(set(re.findall(r'src="([^"]+\.js[^"]*)"', dash)))
+        print("DISCOVER dash scripts:", json.dumps(scripts[:40]), flush=True)
+    except Exception as e:
+        print("DISCOVER error:", e, flush=True)
+
+
 def _live_data(cookies):
     path = f"/dashboard/live/data?plantId={PLANT_ID}&manufactureId={MANUFACTURE_ID}"
     _, data_resp, _ = portal_request("GET", path, cookies)
     data = json.loads(data_resp)
+    _discover(cookies, data)
     values = {}
     for item in data.get("data", []):
         if isinstance(item, dict) and "key" in item:
