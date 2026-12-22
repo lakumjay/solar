@@ -114,6 +114,24 @@ def _discover(cookies, data):
             idx = dash.lower().find(needle.lower())
             if idx >= 0:
                 print("DISCOVER dash around", needle, ":", dash[max(0, idx - 400):idx + 800].replace("\n", " ")[:1200], flush=True)
+        for needle in ("energy/export", "energy/import", "hourly_consumption", "energy-export-compare"):
+            for m in list(re.finditer(re.escape(needle), dash))[:3]:
+                i = m.start()
+                print("DISCOVER ctx", needle, ":", dash[max(0, i - 700):i + 700].replace("\n", " ")[:1400], flush=True)
+        import datetime as _dt
+        _today = _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
+        for _path in (
+            f"/dashboard/energy/export?plantId={PLANT_ID}&manufactureId={MANUFACTURE_ID}",
+            f"/dashboard/energy/export?plantId={PLANT_ID}&date={_today}",
+            f"/dashboard/energy/export?plant_id={PLANT_ID}&date={_today}",
+            f"/dashboard/energy/export?rtu_id={PLANT_ID}&date={_today}",
+            f"/dashboard/energy/export?plantId={PLANT_ID}&manufactureId={MANUFACTURE_ID}&date={_today}",
+        ):
+            try:
+                _st, _body, _ = portal_request("GET", _path, cookies)
+                print("DISCOVER try", _path, _st, _body[:700].replace("\n", " "), flush=True)
+            except Exception as _e:
+                print("DISCOVER try", _path, "error", _e, flush=True)
         urls = sorted(set(re.findall(r'["\']((?:/|https?://)[^"\']*(?:hourly|chart|energy|export|import|generation)[^"\']*)["\']', dash, re.I)))
         print("DISCOVER dash urls:", json.dumps(urls[:60]), flush=True)
         scripts = sorted(set(re.findall(r'src="([^"]+\.js[^"]*)"', dash)))
