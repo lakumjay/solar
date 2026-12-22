@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {Zap, RefreshCw, ChevronRight, ArrowUp, CalendarDays, Clock3} from 'lucide-react';
+import {Zap, RefreshCw, ChevronRight, ArrowUp, CalendarDays, Clock3, Activity, Gauge} from 'lucide-react';
 import {api} from '../api';
 
 // RTU Live design Jay ki bheji image jaisi (2026-12-21 17:56): dark
@@ -53,6 +53,14 @@ function fmtEnergy(mwh) {
     return `${v.toFixed(2)} MWh`;
 }
 
+// Share generation exact: kWh integer hisaab, MWh me 3 decimal taaki
+// 4 company ka jod portal ke Today Generation se point tak mile.
+function fmtEnergyShare(mwh) {
+    if (mwh === null || mwh === undefined || Number.isNaN(Number(mwh))) return '--';
+    const v = Number(mwh);
+    if (Math.abs(v) < 1) return `${Math.round(v * 1000)} kWh`;
+    return `${v.toFixed(3)} MWh`;
+}
 function fmtMwh2(mwh) {
     if (mwh === null || mwh === undefined || Number.isNaN(Number(mwh))) return '--';
     return `${Number(mwh).toFixed(2)} MWh`;
@@ -78,7 +86,7 @@ function HourlyBars({hourly}) {
     (hourly || []).forEach(h => { byHour[h.hour] = Number(h.mwh); });
     const hours = Array.from({length: 24}, (_, i) => i);
     const maxV = Math.max(0.5, ...hours.map(h => byHour[h] || 0)) * 1.18;
-    const W = 360, H = 240, L = 38, R = 6, T = 38, B = 48;
+    const W = 360, H = 215, L = 34, R = 6, T = 34, B = 44;
     const bw = (W - L - R) / 24;
     const y = v => T + (1 - v / maxV) * (H - T - B);
     const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => maxV * f);
@@ -86,8 +94,8 @@ function HourlyBars({hourly}) {
         <svg viewBox={`0 0 ${W} ${H}`} style={{width: '100%', display: 'block'}} role="img" aria-label="Hourly Generation">
             {ticks.map((t, i) => (
                 <g key={i}>
-                    <line x1={L} y1={y(t)} x2={W - R} y2={y(t)} stroke="#e5e7eb" strokeWidth="1" strokeDasharray="4 4"/>
-                    <text x={L - 5} y={y(t) + 4} textAnchor="end" fontSize="10.5" fontWeight="700" fill="#4b5563">{t.toFixed(2)}</text>
+                    <line x1={L} y1={y(t)} x2={W - R} y2={y(t)} stroke="rgba(255,255,255,.14)" strokeWidth="1" strokeDasharray="4 4"/>
+                    <text x={L - 5} y={y(t) + 4} textAnchor="end" fontSize="10.5" fontWeight="700" fill="#9fb3c8">{t.toFixed(2)}</text>
                 </g>
             ))}
             {hours.map(h => {
@@ -97,49 +105,47 @@ function HourlyBars({hourly}) {
                 return (
                     <g key={h}>
                         <rect x={x} y={y(v)} width={w} height={Math.max(0, y(0) - y(v))} rx="2" fill="#1e9bf0"/>
-                        <text x={x + w / 2} y={y(v) - 4} textAnchor="start" fontSize="11" fontWeight="800" fill="#0369a1"
+                        <text x={x + w / 2} y={y(v) - 4} textAnchor="start" fontSize="10" fontWeight="800" fill="#7cc4f5"
                               transform={`rotate(-90 ${x + w / 2} ${y(v) - 4})`}>{v.toFixed(2)}</text>
-                        <text x={x + w / 2} y={H - 28} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#4b5563">{String(h).padStart(2, '0')}</text>
+                        <text x={x + w / 2} y={H - 26} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#9fb3c8">{String(h).padStart(2, '0')}</text>
                     </g>
                 );
             })}
-            <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize="12.5" fontWeight="800" fill="#374151">Hourly Generation (MWh)</text>
-            <text x={11} y={(T + H - B) / 2} textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#4b5563"
+            <text x={(L + W - R) / 2} y={H - 6} textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#c7d5e4">Hourly Generation (MWh)</text>
+            <text x={11} y={(T + H - B) / 2} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#9fb3c8"
                   transform={`rotate(-90 11 ${(T + H - B) / 2})`}>Generation (MWh)</text>
         </svg>
     );
 }
 
 function ExportImportCards({panel}) {
-    const card = {borderRadius: '18px', overflow: 'hidden', background: '#fff', border: '1px solid #e3ead9', borderLeft: '6px solid #16a34a', boxShadow: '0 8px 20px rgba(7,51,31,.10)', color: '#111827', padding: '16px 14px 10px'};
-    const pill = {display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 12px', borderRadius: '999px', fontSize: '13.5px', fontWeight: 800};
-    const head = {display: 'flex', alignItems: 'center', gap: '9px', fontSize: '20px', fontWeight: 900, color: DARK};
-    const icon = {display: 'inline-flex', padding: '8px', borderRadius: '999px', background: '#16a34a', flexShrink: 0};
+    const card = {borderRadius: '18px', overflow: 'hidden', background: 'linear-gradient(160deg,#0d2138,#081627)', border: '1px solid #1d3a57', boxShadow: '0 10px 24px rgba(4,20,36,.35)', color: '#fff', padding: '16px 14px 10px'};
+    const pill = {display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 12px', borderRadius: '8px', fontSize: '13.5px', fontWeight: 800};
     return (
-        <div style={{display: 'grid', gridTemplateColumns: '1fr', gap: '12px', marginTop: '14px'}}>
+        <div style={{display: 'grid', gridTemplateColumns: '1fr', gap: '14px', marginTop: '14px'}}>
             <div style={card}>
-                <div style={head}><span style={icon}><Zap size={18} color="#fff" fill="#fff"/></span>Energy Export</div>
-                <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '12px'}}>
-                    <span style={{...pill, background: '#dbeafe', color: '#1d4ed8'}}>◷ Realtime:</span>
-                    <b style={{fontSize: '20px', color: '#111827'}}>{fmtMwh2(panel?.export_total_mwh)}</b>
+                <div style={{fontSize: '20px', fontWeight: 900}}>▭ Energy Export</div>
+                <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '10px'}}>
+                    <span style={{...pill, background: 'rgba(30,155,240,.18)', color: '#7cc4f5'}}>◷ Realtime:</span>
+                    <b style={{fontSize: '19px'}}>{fmtMwh2(panel?.export_total_mwh)}</b>
                 </div>
                 <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '8px'}}>
-                    <span style={{...pill, background: '#dcfce7', color: '#166534'}}>☀ Today Generation:</span>
-                    <b style={{fontSize: '20px', color: '#15803d'}}>{fmtMwh2(panel?.today_generation_mwh)}</b>
+                    <span style={{...pill, background: 'rgba(34,197,94,.16)', color: '#4ade80'}}>☀ Today Generation:</span>
+                    <b style={{fontSize: '19px'}}>{fmtMwh2(panel?.today_generation_mwh)}</b>
                 </div>
-                <div style={{marginTop: '8px', paddingTop: '8px', borderTop: '1.5px solid #eef2e6'}}>
+                <div style={{marginTop: '6px'}}>
                     <HourlyBars hourly={panel?.hourly_generation}/>
                 </div>
             </div>
-            <div style={{...card, borderLeft: '6px solid #f59e0b'}}>
-                <div style={head}><span style={{...icon, background: '#f59e0b'}}><Zap size={18} color="#fff" fill="#fff"/></span>Energy Import</div>
-                <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '12px'}}>
-                    <span style={{...pill, background: '#fef3c7', color: '#b45309'}}>◷ Realtime:</span>
-                    <b style={{fontSize: '20px', color: '#111827'}}>{fmtMwh2(panel?.import_total_mwh)}</b>
+            <div style={card}>
+                <div style={{fontSize: '20px', fontWeight: 900}}>▭ Energy Import</div>
+                <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '10px'}}>
+                    <span style={{...pill, background: 'rgba(245,158,11,.16)', color: '#fbbf24'}}>◷ Realtime:</span>
+                    <b style={{fontSize: '19px'}}>{fmtMwh2(panel?.import_total_mwh)}</b>
                 </div>
                 <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '8px', paddingBottom: '8px'}}>
-                    <span style={{...pill, background: '#dcfce7', color: '#166534'}}>☀ Today Consumption:</span>
-                    <b style={{fontSize: '20px', color: '#15803d'}}>{fmtMwh2(panel?.today_consumption_mwh)}</b>
+                    <span style={{...pill, background: 'rgba(34,197,94,.16)', color: '#4ade80'}}>☀ Today Consumption:</span>
+                    <b style={{fontSize: '19px'}}>{fmtMwh2(panel?.today_consumption_mwh)}</b>
                 </div>
             </div>
         </div>
@@ -159,6 +165,17 @@ function SolarIcon({size = 40}) {
                 <line x1="2" y1="21" x2="32" y2="21"/>
             </g>
             <line x1="17" y1="28" x2="17" y2="33" stroke="#14532d" strokeWidth="3"/>
+        </svg>
+    );
+}
+
+function Donut({pct, color}) {
+    const r = 26, c = 2 * Math.PI * r;
+    return (
+        <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style={{flexShrink: 0}}>
+            <circle cx="32" cy="32" r={r} fill="none" stroke="#e5e7eb" strokeWidth="8"/>
+            <circle cx="32" cy="32" r={r} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round"
+                    strokeDasharray={`${(pct / 100) * c} ${c}`} transform="rotate(-90 32 32)"/>
         </svg>
     );
 }
@@ -200,6 +217,45 @@ function TowerScene() {
     );
 }
 
+function PowerGraph({history}) {
+    const pts = (history || []).filter(h => h.power_mw !== null && h.power_mw !== undefined);
+    if (pts.length < 1) {
+        return <div style={{padding: '22px', textAlign: 'center', color: '#6b7280', fontSize: '15px', fontWeight: 700}}>--</div>;
+    }
+    const W = 360, H = 210, L = 40, R = 12, T = 26, B = 32;
+    const values = pts.map(p => Number(p.power_mw));
+    const maxV = Math.max(...values, 0.05) * 1.2;
+    const x = i => pts.length === 1 ? (L + W - R) / 2 : L + (i / (pts.length - 1)) * (W - L - R);
+    const y = v => T + (1 - v / maxV) * (H - T - B);
+    const line = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(Number(p.power_mw)).toFixed(1)}`).join(' ');
+    const area = `${line} L ${x(pts.length - 1).toFixed(1)} ${H - B} L ${L} ${H - B} Z`;
+    const inKw = maxV < 1;
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => maxV * f);
+    const tickLabel = t => inKw ? `${Math.round(t * 1000)}` : t.toFixed(2);
+    const maxI = values.indexOf(Math.max(...values));
+    const timeIdx = [...new Set([0, Math.floor((pts.length - 1) / 2), pts.length - 1])];
+    const tagX = Math.min(Math.max(x(maxI) - 34, L), W - R - 68);
+    const tagY = Math.max(y(values[maxI]) - 26, 2);
+    return (
+        <svg viewBox={`0 0 ${W} ${H}`} style={{width: '100%', display: 'block'}} role="img" aria-label="Aaj ka power graph">
+            {ticks.map((t, i) => (
+                <g key={i}>
+                    <line x1={L} y1={y(t)} x2={W - R} y2={y(t)} stroke="#e5e7eb" strokeWidth="1"/>
+                    <text x={L - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fontWeight="700" fill="#4b5563">{tickLabel(t)}</text>
+                </g>
+            ))}
+            <path d={area} fill="#16a34a" opacity="0.18"/>
+            <path d={line} fill="none" stroke="#16a34a" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round"/>
+            <circle cx={x(maxI)} cy={y(values[maxI])} r="4.5" fill="#14532d" stroke="#fff" strokeWidth="2"/>
+            <rect x={tagX} y={tagY} width="68" height="20" rx="6" fill={DARK2}/>
+            <text x={tagX + 34} y={tagY + 14} textAnchor="middle" fontSize="11.5" fontWeight="800" fill="#fff">{fmtPower(values[maxI])}</text>
+            {timeIdx.map(i => (
+                <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="11" fontWeight="700" fill="#4b5563">{fmt12(pts[i].time)}</text>
+            ))}
+        </svg>
+    );
+}
+
 export default function RtuPage() {
     const [data, setData] = useState(null);
     const [error, setError] = useState(null);
@@ -222,8 +278,11 @@ export default function RtuPage() {
     }, []);
     const panel = (data?.companies || []).find(c => c.key === 'kashtbhanjan') || null;
     const total = panel?.live ? Number(panel.power_mw) : null;
+    const todayGen = panel?.live ? Number(panel.today_generation_mwh) : null;
     const powerKw = exactShares(total === null || Number.isNaN(total) ? null : Math.round(total * 1000));
+    const genKwh = exactShares(todayGen === null || Number.isNaN(todayGen) ? null : Math.round(todayGen * 1000));
     const shareMw = s => (powerKw[s.key] === undefined ? null : powerKw[s.key] / 1000);
+    const shareGen = s => (genKwh[s.key] === undefined ? null : genKwh[s.key] / 1000);
 
     return (
         <div className="rtu-wrap" style={{padding: '12px 12px 22px', width: '100%', maxWidth: '860px', margin: '0 auto', background: 'linear-gradient(180deg,#eef7ea,#f7faf3)', borderRadius: '18px', overflowX: 'hidden', fontFamily: 'inherit'}}>
@@ -312,6 +371,61 @@ export default function RtuPage() {
             </div>
 
             <ExportImportCards panel={panel}/>
+
+            <div style={{display: 'grid', gridTemplateColumns: '1fr', gap: '12px', marginTop: '14px'}}>
+                {SHARES.map(s => {
+                    const isPanel = s.key === 'kashtbhanjan';
+                    return (
+                        <div key={s.key} style={{padding: '16px', borderRadius: '18px', background: '#fff', border: '1px solid #e3ead9', borderLeft: `6px solid ${s.color}`, boxShadow: '0 8px 20px rgba(7,51,31,.10)', minWidth: 0}}>
+                            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px'}}>
+                                <div style={{display: 'flex', gap: '9px', alignItems: 'center', minWidth: 0}}>
+                                    <SolarIcon size={38}/>
+                                    <span style={{fontSize: '18px', fontWeight: 900, color: '#111827', lineHeight: 1.3}}>{s.name}</span>
+                                </div>
+                                {panel?.live && (
+                                    <span style={{flexShrink: 0, padding: '4px 12px', borderRadius: '999px', background: '#dcfce7', color: '#166534', fontSize: '12.5px', fontWeight: 900}}>● LIVE</span>
+                                )}
+                            </div>
+                            <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginTop: '10px'}}>
+                                <div style={{minWidth: 0}}>
+                                    <div style={{fontSize: '14px', fontWeight: 800, color: '#4b5563'}}>Live Power</div>
+                                    <div style={{fontSize: '30px', fontWeight: 900, color: '#111827', lineHeight: 1.15, whiteSpace: 'nowrap'}}>{fmtPower(shareMw(s))}</div>
+                                    <div style={{fontSize: '13.5px', fontWeight: 700, color: '#6b7280'}}>{s.pct}% of total</div>
+                                </div>
+                                <Donut pct={s.pct} color={s.color}/>
+                            </div>
+                            <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px 22px', marginTop: '12px', paddingTop: '12px', borderTop: '1.5px solid #eef2e6', fontSize: '14.5px', color: '#374151'}}>
+                                <span style={{display: 'inline-flex', alignItems: 'center', gap: '6px'}}>
+                                    <Zap size={16} color="#f59e0b" fill="#f59e0b"/>
+                                    <span>Today Generation<br/><b style={{color: '#111827', fontSize: '16px'}}>{fmtEnergyShare(shareGen(s))}</b></span>
+                                </span>
+                                {isPanel && panel?.live && (
+                                    <>
+                                        <span style={{display: 'inline-flex', alignItems: 'center', gap: '6px'}}>
+                                            <Activity size={16} color="#2563eb"/>
+                                            <span>Frequency<br/><b style={{color: '#111827', fontSize: '16px'}}>{panel.frequency_hz} Hz</b></span>
+                                        </span>
+                                        <span style={{display: 'inline-flex', alignItems: 'center', gap: '6px'}}>
+                                            <Gauge size={16} color="#16a34a"/>
+                                            <span>Voltage<br/><b style={{color: '#111827', fontSize: '16px'}}>{panel.voltage_kv} kV</b></span>
+                                        </span>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+
+            <div style={{marginTop: '14px', borderRadius: '18px', overflow: 'hidden', background: '#fff', border: '1px solid #e3ead9', boxShadow: '0 10px 24px rgba(7,51,31,.12)'}}>
+                <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '13px 16px', background: `linear-gradient(120deg,${DARK},${DARK2})`, color: '#fff'}}>
+                    <span style={{fontSize: '17px', fontWeight: 900}}>Aaj Ka Power Graph</span>
+                    <span style={{padding: '5px 14px', borderRadius: '999px', background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.35)', fontSize: '13px', fontWeight: 800}}>Today</span>
+                </div>
+                <div style={{padding: '10px 8px 4px'}}>
+                    <PowerGraph history={panel?.history}/>
+                </div>
+            </div>
         </div>
     );
 }
