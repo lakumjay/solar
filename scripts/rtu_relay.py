@@ -16,6 +16,7 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
+import datetime
 from http.cookiejar import CookieJar
 
 PORTAL_HOST = "rtu.digireach.com"
@@ -91,69 +92,59 @@ def fetch_live(username, password):
     return _live_data(cookies)
 
 
-_discovered = {"done": False}
+_hourly = {"at": 0, "data": []}
 
 
-def _discover(cookies, data):
-    # Ek baar portal ke asal fields log karo (koi secret/cookie nahi),
-    # taaki Export/Import/Hourly ke sahi naam pakke milein.
-    if _discovered["done"]:
-        return
-    _discovered["done"] = True
-    try:
-        print("DISCOVER top keys:", sorted(data.keys()), flush=True)
-        print("DISCOVER exp_emp:", json.dumps(data.get("exp_emp")), flush=True)
-        for k, v in data.items():
-            if k in ("data", "exp_emp"):
-                continue
-            print("DISCOVER field", k, ":", json.dumps(v)[:500], flush=True)
-        print("DISCOVER data items:", json.dumps(data.get("data"))[:2000], flush=True)
-        _, dash, _ = portal_request("GET", "/dashboard", cookies)
-        print("DISCOVER dashboard bytes:", len(dash), flush=True)
-        for needle in ("Energy Export", "Hourly Generation", "hourly", "export", "chart"):
-            idx = dash.lower().find(needle.lower())
-            if idx >= 0:
-                print("DISCOVER dash around", needle, ":", dash[max(0, idx - 400):idx + 800].replace("\n", " ")[:1200], flush=True)
-        for needle in ("energy/export", "energy/import", "hourly_consumption", "energy-export-compare"):
-            for m in list(re.finditer(re.escape(needle), dash))[:3]:
-                i = m.start()
-                print("DISCOVER ctx", needle, ":", dash[max(0, i - 700):i + 700].replace("\n", " ")[:1400], flush=True)
-        import datetime as _dt
-        _today = _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
-        for _path in (
-            f"/dashboard/energy/export?plantId={PLANT_ID}&manufactureId={MANUFACTURE_ID}",
-            f"/dashboard/energy/export?plantId={PLANT_ID}&date={_today}",
-            f"/dashboard/energy/export?plant_id={PLANT_ID}&date={_today}",
-            f"/dashboard/energy/export?rtu_id={PLANT_ID}&date={_today}",
-            f"/dashboard/energy/export?plantId={PLANT_ID}&manufactureId={MANUFACTURE_ID}&date={_today}",
-        ):
-            try:
-                _st, _body, _ = portal_request("GET", _path, cookies)
-                print("DISCOVER try", _path, _st, _body[:700].replace("\n", " "), flush=True)
-            except Exception as _e:
-                print("DISCOVER try", _path, "error", _e, flush=True)
-        urls = sorted(set(re.findall(r'["\']((?:/|https?://)[^"\']*(?:hourly|chart|energy|export|import|generation)[^"\']*)["\']', dash, re.I)))
-        print("DISCOVER dash urls:", json.dumps(urls[:60]), flush=True)
-        scripts = sorted(set(re.findall(r'src="([^"]+\.js[^"]*)"', dash)))
-        print("DISCOVER dash scripts:", json.dumps(scripts[:40]), flush=True)
-    except Exception as e:
-        print("DISCOVER error:", e, flush=True)
+def _hourly_generation(cookies):
+    # Portal ka asal hourly endpoint (verified 2026-12-22):
+    # GET /dashboard/energy/export?plantId&manufactureId&startDate
+    # data: [{hour: "07", hourly_consumption: 0.05}, ...]
+    # Har 60 second me ek baar, baki push me cached value jati hai.
+    if time.time() - _hourly["at"] < 60 and _hourly["data"]:
+        return _hourly["data"]
+    ist = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+    today = datetime.datetime.now(ist).strftime("%Y-%m-%d")
+    path = (f"/dashboard/energy/export?plantId={PLANT_ID}"
+            f"&manufactureId={MANUFACTURE_ID}&startDate={today}")
+    _, resp, _ = portal_request("GET", path, cookies)
+    parsed = json.loads(resp)
+    out = []
+    for item in parsed.get("data", []):
+        try:
+            out.append({
+                "hour": int(item.get("hour")),
+                "mwh": round(float(item.get("hourly_consumption") or 0), 2),
+            })
+        except (TypeError, ValueError):
+            continue
+    if out:
+        _hourly["at"] = time.time()
+        _hourly["data"] = out
+    return _hourly["data"]
 
 
 def _live_data(cookies):
     path = f"/dashboard/live/data?plantId={PLANT_ID}&manufactureId={MANUFACTURE_ID}"
     _, data_resp, _ = portal_request("GET", path, cookies)
     data = json.loads(data_resp)
-    _discover(cookies, data)
     values = {}
     for item in data.get("data", []):
         if isinstance(item, dict) and "key" in item:
             values[item["key"]] = item.get("value")
     if "kw_total" not in values:
         raise RuntimeError("RTU live data me kw_total nahi mila")
+    exp_emp = data.get("exp_emp") or {}
+    try:
+        hourly = _hourly_generation(cookies)
+    except Exception:
+        hourly = _hourly["data"]
     return {
         "power_mw": values.get("kw_total"),
-        "today_generation_mwh": (data.get("exp_emp") or {}).get("energy_generation"),
+        "today_generation_mwh": exp_emp.get("energy_generation"),
+        "export_total_mwh": values.get("kwh_exp", exp_emp.get("max_kwh_exp")),
+        "import_total_mwh": values.get("kwh_imp", exp_emp.get("max_kwh_imp")),
+        "today_consumption_mwh": exp_emp.get("energy_consumption"),
+        "hourly_generation": hourly,
         "voltage_kv": values.get("vr"),
         "frequency_hz": values.get("freq"),
         "current_a": values.get("ir"),
