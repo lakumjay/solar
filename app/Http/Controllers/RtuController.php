@@ -41,6 +41,10 @@ class RtuController extends Controller
                 'live' => false,
                 'power_mw' => null,
                 'today_generation_mwh' => null,
+                'export_total_mwh' => null,
+                'import_total_mwh' => null,
+                'today_consumption_mwh' => null,
+                'hourly_generation' => [],
                 'voltage_kv' => null,
                 'frequency_hz' => null,
                 'current_a' => null,
@@ -57,6 +61,10 @@ class RtuController extends Controller
                     $row['live'] = true;
                     $row['power_mw'] = isset($pushedFresh['power_mw']) ? round((float) $pushedFresh['power_mw'], 3) : null;
                     $row['today_generation_mwh'] = isset($pushedFresh['today_generation_mwh']) ? round((float) $pushedFresh['today_generation_mwh'], 2) : null;
+                    $row['export_total_mwh'] = isset($pushedFresh['export_total_mwh']) ? round((float) $pushedFresh['export_total_mwh'], 2) : null;
+                    $row['import_total_mwh'] = isset($pushedFresh['import_total_mwh']) ? round((float) $pushedFresh['import_total_mwh'], 2) : null;
+                    $row['today_consumption_mwh'] = isset($pushedFresh['today_consumption_mwh']) ? round((float) $pushedFresh['today_consumption_mwh'], 2) : null;
+                    $row['hourly_generation'] = $this->cleanHourly($pushedFresh['hourly_generation'] ?? []);
                     $row['voltage_kv'] = isset($pushedFresh['voltage_kv']) ? round((float) $pushedFresh['voltage_kv'], 2) : null;
                     $row['frequency_hz'] = isset($pushedFresh['frequency_hz']) ? round((float) $pushedFresh['frequency_hz'], 2) : null;
                     $row['current_a'] = isset($pushedFresh['current_a']) ? round((float) $pushedFresh['current_a'], 1) : null;
@@ -94,6 +102,10 @@ class RtuController extends Controller
                         $row['live'] = true;
                         $row['power_mw'] = isset($pushed['power_mw']) ? round((float) $pushed['power_mw'], 3) : null;
                         $row['today_generation_mwh'] = isset($pushed['today_generation_mwh']) ? round((float) $pushed['today_generation_mwh'], 2) : null;
+                        $row['export_total_mwh'] = isset($pushed['export_total_mwh']) ? round((float) $pushed['export_total_mwh'], 2) : null;
+                        $row['import_total_mwh'] = isset($pushed['import_total_mwh']) ? round((float) $pushed['import_total_mwh'], 2) : null;
+                        $row['today_consumption_mwh'] = isset($pushed['today_consumption_mwh']) ? round((float) $pushed['today_consumption_mwh'], 2) : null;
+                        $row['hourly_generation'] = $this->cleanHourly($pushed['hourly_generation'] ?? []);
                         $row['voltage_kv'] = isset($pushed['voltage_kv']) ? round((float) $pushed['voltage_kv'], 2) : null;
                         $row['frequency_hz'] = isset($pushed['frequency_hz']) ? round((float) $pushed['frequency_hz'], 2) : null;
                         $row['current_a'] = isset($pushed['current_a']) ? round((float) $pushed['current_a'], 1) : null;
@@ -258,6 +270,10 @@ class RtuController extends Controller
         $payload = [
             'power_mw' => $request->input('power_mw'),
             'today_generation_mwh' => $request->input('today_generation_mwh'),
+            'export_total_mwh' => $request->input('export_total_mwh'),
+            'import_total_mwh' => $request->input('import_total_mwh'),
+            'today_consumption_mwh' => $request->input('today_consumption_mwh'),
+            'hourly_generation' => $this->cleanHourly($request->input('hourly_generation', [])),
             'voltage_kv' => $request->input('voltage_kv'),
             'frequency_hz' => $request->input('frequency_hz'),
             'current_a' => $request->input('current_a'),
@@ -277,12 +293,34 @@ class RtuController extends Controller
         $hist = array_values(array_filter($hist, fn ($h) => ($h['date'] ?? '') === $today));
         $last = end($hist);
         if (! $last || ($last['reading'] ?? null) !== $payload['last_reading'] || (time() - (int) ($last['ts'] ?? 0)) >= 20) {
-            $hist[] = ['date' => $today, 'ts' => time(), 'time' => now('Asia/Kolkata')->format('h:i A'), 'reading' => $payload['last_reading'], 'power_mw' => $payload['power_mw']];
+            $hist[] = ['date' => $today, 'ts' => time(), 'time' => now('Asia/Kolkata')->format('h:i A'), 'reading' => $payload['last_reading'], 'power_mw' => $payload['power_mw'], 'today_generation_mwh' => $payload['today_generation_mwh']];
             $hist = array_slice($hist, -2000);
             file_put_contents($histFile, json_encode($hist));
         }
 
         return response()->json(['ok' => true, 'company' => $key, 'stored' => $payload]);
+    }
+
+    /** Hourly bars: sirf hour 0-23 aur numeric MWh, 2 decimal exact. */
+    private function cleanHourly($hourly): array
+    {
+        if (! is_array($hourly)) {
+            return [];
+        }
+        $out = [];
+        foreach ($hourly as $item) {
+            if (! is_array($item) || ! isset($item['hour']) || ! isset($item['mwh']) || ! is_numeric($item['mwh'])) {
+                continue;
+            }
+            $hour = (int) $item['hour'];
+            if ($hour < 0 || $hour > 23) {
+                continue;
+            }
+            $out[$hour] = ['hour' => $hour, 'mwh' => round((float) $item['mwh'], 2)];
+        }
+        ksort($out);
+
+        return array_values($out);
     }
 
     private function historyData(string $key): array
